@@ -44,6 +44,21 @@ config/                   배선 정보와 복수 등록 예시
 아래에서 수정하고 다시 생성하세요. 커버·스펙트럼·등록표 변경은 기존 출력물을
 무효화하며, lp:check가 최신 여부를 검사합니다.
 
+## Clone한 뒤 받은 펌웨어만 컴파일
+
+동료가 받은 `firmware/lp_player/lp_player.ino`와 `lp_assets.h`는 같은 폴더에
+두고 Arduino IDE에서 NU40DK nRF52840 보드를 선택해 검증하면 됩니다.
+Arduino IDE 또는 CLI, NUCODE NU40 보드 패키지와 Adafruit GFX Library,
+Adafruit ILI9341, Adafruit BusIO, MFRC522 라이브러리는 컴퓨터마다 설치해야 합니다.
+이 경로에는 Python, 원본 음원·커버·개인 카탈로그가 필요하지 않습니다.
+정확한 절차는 `firmware/lp_player/README.md`를 참고하세요.
+
+Node.js가 설치되어 있으면 `npm run lp:compile`도 가능합니다.
+로컬 `validation.json`이 없는 clone에서는 두 파일의 패키지 ID를 확인해 컴파일합니다.
+검사 파일이 있는 원본 작업 환경에서는 기존 전체 최신성 검사를 유지합니다.
+펌웨어를 새로 생성하려면 별도로 원본 미디어와 Python 생성 환경이 필요합니다.
+
+
 ## 개발 환경
 
 현재 macOS 기준입니다. Python 3.11+, Node.js 18+, ffmpeg/ffprobe, C++ 컴파일러,

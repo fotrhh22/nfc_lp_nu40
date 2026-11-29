@@ -4,6 +4,35 @@ Delivery: lp_player.ino and lp_assets.h, kept together. Generated from this
 project's tools/lp-player/ sources and private projects/lp-player/catalog.json.
 There is no lyric animation or runtime dependency on another project.
 
+## Compile after cloning
+
+Keep both committed files in this directory. They can be compiled without the
+private catalog, source audio/covers, Python or regenerated assets.
+Install Arduino IDE or Arduino CLI, the NUCODE NU40DK nRF52840 board package
+(`nucode:nrf52:nu40dk`, tested core1.0.2), and these Arduino libraries:
+Adafruit GFX Library, Adafruit ILI9341, Adafruit BusIO and MFRC522 (tested1.4.12).
+Use the board vendor's NU40 package; choosing an unrelated nRF52840 board can
+change pin routing. The NU40 core includes SoftwareTimer. No separate DFPlayer
+library is required because the sketch implements its UART commands directly.
+
+In Arduino IDE open lp_player.ino, select NU40DK nRF52840, then Verify.
+With Arduino CLI installed and the board/libraries installed:
+
+```sh
+arduino-cli compile --fqbn nucode:nrf52:nu40dk firmware/lp_player
+```
+
+With Node.js installed, `npm run lp:compile` also works. Without the private
+validation.json it verifies the two files' package identifiers and compiles the
+committed pair. This does not certify freshness against unavailable private
+sources. If validation.json exists, the full source/output freshness check is
+mandatory and failures are not bypassed. After editing the generator or catalog,
+use the original-media environment to regenerate the pair before compilation.
+Compiling neither uploads firmware nor writes the physical SD.
+
+
+## Source development
+
 Edit the catalog/source, then run lp:generate, lp:test, lp:preview and lp:compile
 from the project root. Do not directly edit the generated pair. Stale-output
 checks include catalog, audio, cover, source, font and spectrum inputs.
