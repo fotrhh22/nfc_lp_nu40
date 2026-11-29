@@ -6,6 +6,10 @@ static bool saveFrame(const char* path){
 }
 int main(int argc,char** argv){
  if(argc!=2)return 2;
+ for(uint16_t i=0;i<LP_TRACK_COUNT;i++){
+  LpState s;s.active=i;s.present=true;s.positionMs=48500;
+  lpRender(pixels,s,0);char path[1024];snprintf(path,sizeof path,"%s/album-%02u.ppm",argv[1],unsigned(i));if(!saveFrame(path))return 3;
+ }
  for(int mode=0;mode<4;mode++){
   LpState s;s.active=LP_TRACK_COUNT?0:-1;s.present=mode<2;s.playing=mode==0;s.manualPause=mode==1;s.unknown=mode==3;s.positionMs=mode<2?48500:0;
   if(mode==2)s.active=-1;

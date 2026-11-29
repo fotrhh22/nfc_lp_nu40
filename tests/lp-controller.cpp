@@ -19,10 +19,10 @@ int main(){
  assert(p.toggle(850)==LpEvent::Resume&&p.elapsed(850)==160);
  assert(p.scan(b,7,900)==LpEvent::Stop&&p.active==1&&p.positionMs==0&&!p.playing);
  assert(p.toggle(900)==LpEvent::Start);
- assert(p.scan(unknown,4,950)==LpEvent::Pause&&p.unknown&&!p.playing);
+ assert(p.scan(unknown,4,950)==LpEvent::Stop&&p.unknown&&!p.playing&&p.active==-1&&p.positionMs==0);
  assert(p.toggle(960)==LpEvent::None);
  assert(p.scan(b,7,1000)==LpEvent::None&&!p.playing);
- assert(p.toggle(1000)==LpEvent::Resume&&p.elapsed(1000)==50);
+ assert(p.toggle(1000)==LpEvent::Start&&p.elapsed(1000)==0);
  p.scan(b,7,1200);assert(p.tick(1400)==LpEvent::None&&p.playing);
  assert(p.tick(1501)==LpEvent::None&&p.playing);
  p.volume=30;p.adjustVolume(1);assert(p.volume==30);p.volume=0;p.adjustVolume(-1);assert(p.volume==0);
@@ -58,5 +58,22 @@ int main(){
  ready.clearSelection();ready.scan(a,4,0xffffff80u);
  assert(ready.tick(uint32_t(0xffffff80u+59999u))==LpEvent::None);
  assert(ready.tick(uint32_t(0xffffff80u+60000u))==LpEvent::Stop&&ready.active==-1);
+ // Regression: registered LP -> unknown LP -> removal must never revive a song.
+ for(int mode=0;mode<3;mode++){
+  LpState replaced;replaced.volume=19;replaced.scan(a,4,100);
+  if(mode>0)replaced.toggle(110);
+  if(mode==2)replaced.toggle(150);
+  assert(replaced.scan(unknown,4,200)==LpEvent::Stop);
+  assert(replaced.active==-1&&replaced.unknown&&!replaced.present&&!replaced.playing);
+  assert(!replaced.started&&!replaced.manualPause&&replaced.positionMs==0&&replaced.anchorMs==0&&replaced.volume==19);
+  assert(replaced.toggle(210)==LpEvent::None);
+  assert(replaced.scan(unknown,4,300)==LpEvent::None);
+  assert(replaced.tick(599)==LpEvent::None&&replaced.unknown);
+  assert(replaced.tick(600)==LpEvent::None&&!replaced.unknown&&replaced.active==-1);
+  assert(replaced.tick(70000)==LpEvent::None&&replaced.active==-1);
+  assert(replaced.toggle(70001)==LpEvent::None);
+  assert(replaced.scan(a,4,70002)==LpEvent::None&&replaced.active==0&&!replaced.playing);
+  assert(replaced.toggle(70003)==LpEvent::Start&&replaced.positionMs==0);
+ }
  puts("PASS: UID matching/switch, unknown tags, NFC gate, latched pause, resume, clip end, ready timeout, volume and clock wrap");
 }

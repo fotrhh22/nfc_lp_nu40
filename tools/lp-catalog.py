@@ -43,6 +43,7 @@ def register(args):
     target_cover=imported(cover,path.parent/'covers',args.id) if cover else None
     entry=dict(old or {})
     entry.update({'id':args.id,'uid':uid,'trackNumber':number,'title':args.title,'artist':args.artist,'durationMs':duration,'audio':str(target_audio.relative_to(path.parent))})
+    entry.pop('audioPending',None);entry.pop('durationIsPlaceholder',None)
     entry['cover']=str(target_cover.relative_to(path.parent)) if target_cover else (old.get('cover') if old else None)
     if target_cover:entry['coverKind']='custom'
     if old:entries[entries.index(old)]=entry

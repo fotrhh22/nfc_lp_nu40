@@ -7,6 +7,16 @@ FRAME_MS=100
 LOW_HZ=50.0
 HIGH_HZ=16000.0
 
+def pack_display_heights(data):
+    """Store exact existing 0..34 pixel heights in six bits, without changing UI."""
+    if len(data)%BANDS:raise ValueError('Spectrum must contain complete 20-band frames')
+    packed=bytearray(len(data)*6//8)
+    for i,value in enumerate(data):
+        height=(int(value)*34+127)//255;bit=i*6;byte,shift=divmod(bit,8)
+        packed[byte]|=(height<<shift)&255
+        if shift>2:packed[byte+1]|=height>>(8-shift)
+    return bytes(packed)
+
 def analyze_spectrum(path):
     rate,nfft=44100,2048
     raw=subprocess.run(['ffmpeg','-v','error','-i',str(path),'-map','0:a:0','-f','f32le','-acodec','pcm_f32le','-ar',str(rate),'-ac','2','pipe:1'],stdout=subprocess.PIPE,check=True).stdout

@@ -14,6 +14,7 @@
     "lp:list": ".venv/bin/python tools/lp-catalog.py list",
     "check": "node tools/check-lp-player.mjs",
     "test": "node tools/test-lp-player.mjs",
-    "build": "node tools/compile-lp-player.mjs"
+    "build": "node tools/compile-lp-player.mjs",
+    "lp:enclosure": ".venv/bin/python tools/lp-player/enclosure/build_enclosure.py"
   }
 }

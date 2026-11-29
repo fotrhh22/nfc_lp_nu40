@@ -5,29 +5,64 @@
 #include <Adafruit_ILI9341.h>
 #include <MFRC522.h>
 #include "lp_assets.h"
-struct TouchRecord;struct TouchRaw;
 static_assert(LP_PACKAGE_ID==@PACKAGE_ID@u,"Regenerate LP player and assets together");
-constexpr uint8_t TFT_CS=44,TFT_DC=3,TFT_RESET=4,TOUCH_CS=35,RFID_CS=26,RFID_RESET=27;
-constexpr uint8_t PLAY_BUTTON=37,VOLUME_UP_BUTTON=38,VOLUME_DOWN_BUTTON=39;
+@HARDWARE_CONSTANTS@
 Adafruit_ILI9341 tft(&SPI,TFT_DC,TFT_CS,TFT_RESET);
 MFRC522 rfid(RFID_CS,RFID_RESET);
 static uint16_t rgbFrame[320*240];
 static LpState player;
-static bool uiDirty=true,rfidReady=false,forceCalibration=false;
+static bool uiDirty=true,rfidReady=false;
 static uint32_t lastDrawMs=0,lastRfidMs=0;
 static uint8_t lastUid[10],lastUidLength=0;
+static uint32_t rfidAttempts=0,rfidReads=0,lastRfidReportMs=0;
+static uint8_t lastWakeStatus=255;static bool lastSelectOk=false,rfidDiagnostics=false;
 struct Button {
  uint8_t pin;bool raw=HIGH,stable=HIGH;uint32_t at=0;
  explicit Button(uint8_t p):pin(p){}
  bool pressed(uint32_t now){bool value=digitalRead(pin);if(value!=raw){raw=value;at=now;}if(stable!=value&&uint32_t(now-at)>=35){stable=value;return !stable;}return false;}
 };
-static Button playButton{37},volumeUpButton{38},volumeDownButton{39};
+static Button playButton{PLAY_BUTTON},volumeUpButton{VOLUME_UP_BUTTON},volumeDownButton{VOLUME_DOWN_BUTTON};
+static void applyEvent(LpEvent event);
+static void pushFinishedFrame();
+static bool motorRunning=false,motorReady=false;
+static uint8_t motorPhase=0;
+#ifndef LP_HOST_TEST
+#include <utility/SoftwareTimer.h>
+static SoftwareTimer motorTimer;
+static void motorLock(){taskENTER_CRITICAL();}
+static void motorUnlock(){taskEXIT_CRITICAL();}
+#else
+static void motorLock(){}
+static void motorUnlock(){}
+#endif
+static void writeMotorPhase(bool enabled){
+ static const uint8_t phases[8]={1,3,2,6,4,12,8,9};
+ for(uint8_t i=0;i<4;i++)digitalWrite(MOTOR_PINS[i],enabled&&bool(phases[motorPhase]&(1u<<i)));
+}
+static void setMotorRunning(bool enabled){
+ motorLock();motorRunning=enabled&&motorReady;writeMotorPhase(motorRunning);motorUnlock();
+}
+static void motorTick(){
+ motorLock();if(motorRunning){motorPhase=(motorPhase+1)&7;writeMotorPhase(true);}motorUnlock();
+}
+static void initMotor(){
+ for(uint8_t pin:MOTOR_PINS){digitalWrite(pin,LOW);pinMode(pin,OUTPUT);}
+#ifndef LP_HOST_TEST
+ motorTimer.begin(MOTOR_STEP_MS,[](TimerHandle_t){motorTick();});
+ motorReady=motorTimer.getHandle()&&xTimerStart(motorTimer.getHandle(),0)==pdPASS;
+#else
+ motorReady=true;
+#endif
+ setMotorRunning(false);
+}
 @AUDIO_IMPLEMENTATION@
-@TOUCH_IMPLEMENTATION@
 static void pushFinishedFrame(){tft.drawRGBBitmap(0,0,rgbFrame,320,240);}
+@PCM_IMPLEMENTATION@
 static void renderAt(uint32_t){const uint32_t began=millis();lpRender(rgbFrame,player,began);pushFinishedFrame();lastDrawMs=began;uiDirty=false;}
 static void applyEvent(LpEvent event){
- if(event==LpEvent::None)return;queueTransport(event);uiDirty=true;
+ if(event==LpEvent::None)return;
+ if(!player.playing)setMotorRunning(false);
+ queueTransport(event);uiDirty=true;
  Serial.print("LP state: ");Serial.print(player.playing?"playing":"paused");Serial.print(" track=");Serial.println(player.active);
 }
 static void togglePlayback(){
@@ -40,15 +75,17 @@ static void printUid(const uint8_t* uid,uint8_t size){
  for(uint8_t i=0;i<size;i++){Serial.print(hex[uid[i]>>4]);Serial.print(hex[uid[i]&15]);}Serial.println();
 }
 static void initRfid(){
- digitalWrite(TFT_CS,HIGH);digitalWrite(TOUCH_CS,HIGH);rfid.PCD_Init();uint8_t version=rfid.PCD_ReadRegister(MFRC522::VersionReg);
+ digitalWrite(TFT_CS,HIGH);rfid.PCD_Init();uint8_t version=rfid.PCD_ReadRegister(MFRC522::VersionReg);
  rfidReady=version!=0&&version!=255;Serial.print("RC522 version=");Serial.println(version);
  if(!rfidReady){applyEvent(player.lost(millis()));uiDirty=true;}
 }
 static void pollRfid(uint32_t now){
- if(!rfidReady||(calibrating&&forceCalibration)||uint32_t(now-lastRfidMs)<100)return;lastRfidMs=now;
- digitalWrite(TFT_CS,HIGH);digitalWrite(TOUCH_CS,HIGH);
+ if(!rfidReady||uint32_t(now-lastRfidMs)<100)return;lastRfidMs=now;
+ digitalWrite(TFT_CS,HIGH);
  uint8_t atqa[2],size=2;auto status=rfid.PICC_WakeupA(atqa,&size);
- if((status!=MFRC522::STATUS_OK&&status!=MFRC522::STATUS_COLLISION)||!rfid.PICC_ReadCardSerial())return;
+ ++rfidAttempts;lastWakeStatus=uint8_t(status);lastSelectOk=false;
+ if(status!=MFRC522::STATUS_OK&&status!=MFRC522::STATUS_COLLISION)return;
+ lastSelectOk=rfid.PICC_ReadCardSerial();if(!lastSelectOk)return;++rfidReads;
  const bool changed=lastUidLength!=rfid.uid.size||memcmp(lastUid,rfid.uid.uidByte,rfid.uid.size);
  if(changed||(!player.present&&!player.unknown)){
   printUid(rfid.uid.uidByte,rfid.uid.size);lastUidLength=rfid.uid.size;memcpy(lastUid,rfid.uid.uidByte,lastUidLength);
@@ -57,32 +94,42 @@ static void pollRfid(uint32_t now){
  applyEvent(player.scan(rfid.uid.uidByte,rfid.uid.size,now));
  rfid.PICC_HaltA();rfid.PCD_StopCrypto1();
 }
+static void printRfidDiagnostics(){
+ Serial.print("RFID ready=");Serial.print(rfidReady);
+ Serial.print(" attempts=");Serial.print(rfidAttempts);Serial.print(" reads=");Serial.print(rfidReads);Serial.print(" wakeStatus=");Serial.print(lastWakeStatus);Serial.print(" selected=");Serial.println(lastSelectOk);
+}
 void setup(){
+ initMotor();
  Serial.begin(115200);
- pinMode(37,INPUT_PULLUP);pinMode(38,INPUT_PULLUP);pinMode(39,INPUT_PULLUP);
- pinMode(TFT_CS,OUTPUT);digitalWrite(TFT_CS,HIGH);pinMode(TOUCH_CS,OUTPUT);digitalWrite(TOUCH_CS,HIGH);pinMode(RFID_CS,OUTPUT);digitalWrite(RFID_CS,HIGH);
- SPI.setPins(46,47,45);tft.begin(32000000);tft.setRotation(1);
- renderAt(0);initAudio();initRfid();
- forceCalibration=digitalRead(38)==LOW&&digitalRead(39)==LOW;
- touchReady=!forceCalibration&&loadTouchCalibration();calibrating=!touchReady;
- if(calibrating)showCalibrationTarget();else renderAt(0);
- Serial.println("LP player: registered UID selects song; p=play/pause, +/-=volume, i=diagnose, u=UID, b=buttons");
+ // Give a diagnostic USB connection time to attach after DFU/reboot.
+ const uint32_t serialWait=millis();while(!Serial&&uint32_t(millis()-serialWait)<8000)delay(10);
+ Serial.println("LP boot: GPIO");
+ pinMode(PLAY_BUTTON,INPUT_PULLUP);pinMode(VOLUME_UP_BUTTON,INPUT_PULLUP);pinMode(VOLUME_DOWN_BUTTON,INPUT_PULLUP);
+ pinMode(TFT_CS,OUTPUT);digitalWrite(TFT_CS,HIGH);pinMode(RFID_CS,OUTPUT);digitalWrite(RFID_CS,HIGH);
+ if(!motorReady)Serial.println("Motor timer unavailable: coils remain off");
+ SPI.setPins(46,47,45);Serial.println("LP boot: TFT init");tft.begin(32000000);tft.setRotation(1);
+ Serial.println("LP boot: first frame");renderAt(0);
+ Serial.println("LP boot: audio init");initAudio();
+ Serial.println("LP boot: RFID init");initRfid();
+ renderAt(0);
+ Serial.println("LP boot: ready");Serial.println("LP player: registered UID selects song; p=play/pause, +/-=volume, i=diagnose, r=RFID logging, u=UID, b=buttons");
 }
 void loop(){
  uint32_t now=millis();pollAudio();pumpAudio(now);
  bool toggle=playButton.pressed(now),up=volumeUpButton.pressed(now),down=volumeDownButton.pressed(now);
  pollRfid(now);bool wasPresent=player.present,wasUnknown=player.unknown;applyEvent(player.tick(now));
  if(wasPresent!=player.present||wasUnknown!=player.unknown)uiDirty=true;
- if(calibrating&&(toggle||(!forceCalibration&&(player.present||up||down)))){calibrating=false;touchReady=false;uiDirty=true;}
- pollTouch(now);
  if(toggle)togglePlayback();if(up!=down)changeVolume(up?1:-1);
- if(Serial.available()){
+ if(!discardPcmInput()&&Serial.available()){
   char command=Serial.read();
-  if(command=='p')togglePlayback();else if(command=='+')changeVolume(1);else if(command=='-')changeVolume(-1);
-  else if(command=='i'){initRfid();queueAudio(0x48,0);}
+  if(command=='L'){runUsbPcm();return;}
+  else if(command=='p')togglePlayback();else if(command=='+')changeVolume(1);else if(command=='-')changeVolume(-1);
+  else if(command=='i'){initRfid();printRfidDiagnostics();queueAudio(0x48,0);}
+  else if(command=='r'){rfidDiagnostics=!rfidDiagnostics;printRfidDiagnostics();}
   else if(command=='u')printUid(lastUid,lastUidLength);
-  else if(command=='b'){Serial.print("P1.05/06/07=");Serial.print(digitalRead(37));Serial.print('/');Serial.print(digitalRead(38));Serial.print('/');Serial.println(digitalRead(39));}
+  else if(command=='b'){Serial.print("Buttons play/up/down=");Serial.print(digitalRead(PLAY_BUTTON));Serial.print('/');Serial.print(digitalRead(VOLUME_UP_BUTTON));Serial.print('/');Serial.println(digitalRead(VOLUME_DOWN_BUTTON));}
  }
- if(!calibrating&&(uiDirty||(player.playing&&uint32_t(now-lastDrawMs)>=100)))renderAt(0);
+ if(rfidDiagnostics&&uint32_t(now-lastRfidReportMs)>=1000){lastRfidReportMs=now;printRfidDiagnostics();}
+ if(uiDirty||(player.playing&&uint32_t(now-lastDrawMs)>=100))renderAt(0);
  yield();
 }

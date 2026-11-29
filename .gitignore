@@ -19,3 +19,24 @@ docs/EXPORT_REPORT.json
 !.env.example
 .codex/
 .agents/
+
+# Private cover originals provided for the Christmas library
+/kellywrappedin.jpeg
+/makeitto.jpeg
+/lastchris.jpeg
+/kellyariana.jpeg
+/jonas.jpeg
+/25th.jpeg
+/snowcali.jpeg
+/santatell.jpeg
+/carey.jpeg
+
+/assets/
+
+/hongkong/
+
+# Local hardware references and disposable slicer import metadata
+/result.json
+/RFIDRecordPlayer.3mf
+/KakaoTalk_Photo_*.png
+/배치도.png

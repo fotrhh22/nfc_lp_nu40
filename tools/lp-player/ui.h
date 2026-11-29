@@ -35,10 +35,10 @@ static inline void lpRender(uint16_t* pixels,const LpState& state,uint32_t now){
  c.rect(142,142,164,1,dim);
  if(track&&track->spectrumFrames){
   uint32_t frame=elapsed/LP_SPECTRUM_FRAME_MS;if(frame>=track->spectrumFrames)frame=track->spectrumFrames-1;
-  const uint8_t* values=track->spectrum+frame*LP_SPECTRUM_BANDS;
+  const uint8_t* values=track->spectrum+frame*LP_SPECTRUM_FRAME_BYTES;
   for(uint8_t band=0;band<LP_SPECTRUM_BANDS;band++){
    // Keep the linear source-amplitude scale; only the visual shape changes.
-   const int h=(unsigned(values[band])*34+127)/255;
+   const int h=lpSpectrumHeight(values,band);
    if(h){c.rect(142+band*8,142-h,6,h,white);c.rect(142+band*8,142-h,6,1,cyan);}
   }
  }
@@ -54,11 +54,4 @@ static inline void lpRender(uint16_t* pixels,const LpState& state,uint32_t now){
  char volume[12];snprintf(volume,sizeof volume,"VOL %02u",state.volume);c.text(37,214,volume,muted);
  c.rect(214,195,36,30,dim);c.rect(228,208,10,3,white);
  c.rect(270,195,36,30,dim);c.rect(282,208,12,3,white);c.rect(287,203,3,13,white);
-}
-// Only these controls are interactive: play/pause and volume -/+.
-static inline int lpHitControl(int x,int y){
- if(x>=137&&x<=183&&y>=187&&y<=233)return 1;
- if(x>=214&&x<250&&y>=195&&y<225)return -1;
- if(x>=270&&x<306&&y>=195&&y<225)return 2;
- return 0;
 }

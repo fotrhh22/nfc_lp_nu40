@@ -13,7 +13,12 @@ struct LpState {
  }
  LpEvent scan(const uint8_t* uid,uint8_t length,uint32_t now){
   int selected=find(uid,length);lastSeenMs=now;
-  if(selected<0){LpEvent event=pause(now);present=false;unknown=true;manualPause=false;return event;}
+  if(selected<0){
+   // An unknown LP replaces the old selection; do not revive its cover or audio
+   // when the unknown tag subsequently leaves the reader.
+   const bool hadSelection=active>=0;clearSelection();unknown=true;lastSeenMs=now;
+   return hadSelection?LpEvent::Stop:LpEvent::None;
+  }
   unknown=false;
   if(selected!=active){LpEvent event=playing?LpEvent::Stop:LpEvent::None;active=selected;present=true;manualPause=false;ended=started=false;positionMs=0;anchorMs=now;playing=false;return event;}
   present=true;

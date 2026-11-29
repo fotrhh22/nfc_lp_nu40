@@ -9,7 +9,8 @@ extern uint64_t mockUs;
 extern bool mockPins[64];
 inline uint32_t micros(){return uint32_t(mockUs);}
 inline uint32_t millis(){return uint32_t(mockUs/1000);}
-inline void pinMode(uint8_t,int){}
+static int mockPinModes[64]={};
+inline void pinMode(uint8_t pin,int mode){mockPinModes[pin]=mode;}
 inline void digitalWrite(uint8_t p,bool v){mockPins[p]=v;}
 inline bool digitalRead(uint8_t p){return mockPins[p];}
 inline void yield(){}
