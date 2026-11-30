@@ -60,8 +60,18 @@ def main():
  values=[pins[k]for k in required]
  if hardware.get('touchEnabled') is not False:raise ValueError('This build supports physical buttons only; touchEnabled must be false')
  if any(type(v)!=int or not 0<=v<48 for v in values)or len(values)!=len(set(values)):raise ValueError('NU40 pins must be distinct integers0..47')
- motor_ms=hardware['motorStepMs']
- if type(motor_ms)!=int or not 4<=motor_ms<=1000:raise ValueError('motorStepMs must be4..1000')
+ def motor_number(key,lo,hi):
+  value=hardware[key]
+  if type(value) not in (int,float) or not math.isfinite(value) or not lo<=value<=hi:raise ValueError(f'{key} must be finite {lo}..{hi}')
+  scaled=round(value*1000)
+  if abs(scaled/1000-value)>1e-9:raise ValueError(f'{key} supports at most3 decimal places')
+  return scaled
+ motor_start=motor_number('motorStartRpm',.5,3)
+ motor_target=motor_number('motorTargetRpm',.5,7.5)
+ motor_accel=motor_number('motorAccelerationRpmPerSec',.1,5)
+ if motor_start>motor_target:raise ValueError('motorStartRpm must not exceed motorTargetRpm')
+ motor_steps=hardware['motorHalfStepsPerRevolution']
+ if type(motor_steps)!=int or not 4000<=motor_steps<=4200:raise ValueError('motorHalfStepsPerRevolution must be4000..4200')
  # SPI/Serial1 currently use the board routing below; reject silent remapping.
  for k,v in {'spi_mosi':45,'spi_miso':46,'spi_sck':47,'dfplayer_uart_rx':33,'dfplayer_uart_tx':34}.items():
   if pins[k]!=v:raise ValueError('Unsupported SPI/UART remap: '+k)
@@ -69,12 +79,12 @@ def main():
   f"constexpr uint8_t TFT_CS={pins['tft_cs']},TFT_DC={pins['tft_dc']},TFT_RESET={pins['tft_reset']},RFID_CS={pins['rfid_cs']},RFID_RESET={pins['rfid_reset']};",
   f"constexpr uint8_t PLAY_BUTTON={pins['button_play']},VOLUME_UP_BUTTON={pins['button_volume_up']},VOLUME_DOWN_BUTTON={pins['button_volume_down']};",
   'constexpr uint8_t MOTOR_PINS[4]={'+','.join(str(pins[f'motor_in{i}'])for i in range(1,5))+'};',
-  f'constexpr uint32_t MOTOR_STEP_MS={motor_ms};'])
+  f'constexpr uint32_t MOTOR_START_MILLI_RPM={motor_start},MOTOR_TARGET_MILLI_RPM={motor_target},MOTOR_ACCEL_MILLI_RPM_S={motor_accel},MOTOR_HALF_STEPS_REV={motor_steps};'])
  catalog=(ROOT/args.catalog).resolve()
  if not catalog.exists():catalog=ROOT/'config/lp-catalog.example.json'
  data=json.loads(catalog.read_text());tracks=data.get('tracks',[]);seen=set();numbers=set();ids=set();asset_bytes=0
  if args.prepare_sd and any(not track.get('audio') or track.get('audioPending') for track in tracks):raise ValueError('Actual MP3 files are pending; cannot prepare SD audio from a spectrum reference')
- inputs=[Path(__file__),catalog,FONT,MONO,ROOT/'config/hardware.json']+[ROOT/'tools/lp-player'/name for name in ['player.ino.template','controller.h','ui.h','audio.inc','spectrum.py','spectrum.h','pcm.inc','pcm_buffer.h']]
+ inputs=[Path(__file__),catalog,FONT,MONO,ROOT/'config/hardware.json']+[ROOT/'tools/lp-player'/name for name in ['player.ino.template','motor.h','motor.inc','controller.h','ui.h','audio.inc','spectrum.py','spectrum.h','pcm.inc','pcm_buffer.h']]
  cpp=['#pragma once','#include <stdint.h>','#include <stddef.h>','#include <string.h>','#include <stdlib.h>','#include <stdio.h>']
  rows=[];manifest_tracks=[];spectra={}
  for i,track in enumerate(tracks):
@@ -134,6 +144,7 @@ def main():
  (out/'lp_assets.h').write_text('\n'.join(cpp)+'\n')
  template=(ROOT/'tools/lp-player/player.ino.template').read_text()
  template=template.replace('@HARDWARE_CONSTANTS@',hardware_cpp).replace('@AUDIO_IMPLEMENTATION@',(ROOT/'tools/lp-player/audio.inc').read_text()).replace('@PACKAGE_ID@','0x'+package)
+ template=template.replace('@MOTOR_IMPLEMENTATION@',(ROOT/'tools/lp-player/motor.h').read_text().replace('#pragma once','')+'\n'+(ROOT/'tools/lp-player/motor.inc').read_text())
  template=template.replace('@PCM_IMPLEMENTATION@',(ROOT/'tools/lp-player/pcm.inc').read_text().replace('@PCM_BUFFER@',(ROOT/'tools/lp-player/pcm_buffer.h').read_text()))
  (out/'lp_player.ino').write_text(template)
  manifest={'packageId':'0x'+package,'tracks':manifest_tracks,'sourceHashes':hashes,'outputHashes':{str(p.relative_to(ROOT)):digest(p) for p in [out/'lp_assets.h',out/'lp_player.ino']},'sharedRasterRenderer':True,'uploaded':False}

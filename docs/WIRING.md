@@ -52,12 +52,11 @@ TFT VCC/backlight voltage, the USB module's actual input/output/protection termi
 and breadboard/jumper current capacity still require hardware verification.
 No battery charging/protection circuit or physical power performance is certified.
 
-Motor firmware uses the NU40 core SoftwareTimer at8ms per half step, independent
-of loop/TFT transfers. Assuming4096 half steps/revolution gives about1.8rpm, NOT
-33⅓rpm; actual gear ratio, direction, load and timer scheduling need hardware tests.
-Motor starts when a play/resume UART command is dispatched, stops immediately on
-pause/stop/session cancellation, and releases all four coils when stopped.
-This is command-time coordination, not measured audio synchronization.
+Motor uses dedicated nRF TIMER4 at1MHz, priority6, with no SPI/UART/RTOS calls
+in its ISR. Half-step commands ramp from1.8RPM to7.3RPM at2RPM/s. Pause/stop/error
+release coils immediately. A missed full step deadline stops the motor (no catch-up
+burst); this is a timing fault, not rotor-stall detection. No encoder is present.
+Do not add another TIMER4 user. Actual speed/load/voltage remain unverified.
 
 SD completion reply0x3D, errors0x40 and SD removal0x3B are handled after checksum
 validation. Completion must match the dispatched/selected track and no transport

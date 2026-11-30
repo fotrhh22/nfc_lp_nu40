@@ -25,7 +25,10 @@
   },
   "recordedAppFlashBytes": 815104,
   "recordedRamBytes": 237568,
-  "status": "Pin allocation for physical-button-only LP player. Motor half-step period8ms; actual direction, speed, load and hardware timing unverified.",
+  "status": "Physical buttons only. TIMER4 motor ramp1.8 to7.3RPM at2RPM/s; actual motor behavior unverified.",
   "touchEnabled": false,
-  "motorStepMs": 8
+  "motorStartRpm": 1.8,
+  "motorTargetRpm": 7.3,
+  "motorAccelerationRpmPerSec": 2.0,
+  "motorHalfStepsPerRevolution": 4096
 }

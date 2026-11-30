@@ -140,3 +140,20 @@ DFPlayer의 SD 재생 완료·오류·SD 제거 응답을 처리하며, 등록�
 검증용 G-code·렌더링 중간물은 임시 폴더에서 만들며, 개인 음원·커버·카탈로그·복구본은 보존합니다.
 
 선택적인 Mac USB PCM 시험 모드는 `docs/USB_PCM.md`를 참고하세요.
+
+## 모터 가속 시험
+
+기본 명령 속도는1.8RPM 출발 → 초당2RPM씩 가속 →7.3RPM 유지입니다.
+`config/hardware.json`의 `motorStartRpm`, `motorTargetRpm`,
+`motorAccelerationRpmPerSec`, `motorHalfStepsPerRevolution`에서 설정합니다.
+변경 후 `npm run lp:generate`, `npm run lp:test`, `npm run lp:compile`을 실행합니다.
+생성된 `.ino`를 직접 수정하지 않습니다. 현재 기본 목표는7.3RPM이며 실물 부하 시험은 별도입니다.
+
+시리얼 명령 `m`은 명령 milliRPM(1000=1RPM), 목표값, 가속 여부, 스텝 수,
+100µs 초과 지연 횟수, 최대 지연, timingFault를 출력합니다. 실측 RPM이나 탈조
+감지값이 아닙니다. 전용 TIMER4를 사용하며 다른 라이브러리가 공유하면 안 됩니다.
+타이머가 한 스텝 이상 늦으면 코일을 끄고 정지합니다. pause/stop/error도 즉시
+코일을 해제합니다. 재생 중 NFC 공백 허용은 유지합니다.
+
+동료 실물 시험은 [남은 작업](docs/NEXT_STEPS.md)의 모터 절차를 따릅니다.
+실제 모터·전원·LP 장착 시험과 업로드는 이번 구현에 포함되지 않았습니다.

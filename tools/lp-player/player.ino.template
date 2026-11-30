@@ -24,37 +24,7 @@ struct Button {
 static Button playButton{PLAY_BUTTON},volumeUpButton{VOLUME_UP_BUTTON},volumeDownButton{VOLUME_DOWN_BUTTON};
 static void applyEvent(LpEvent event);
 static void pushFinishedFrame();
-static bool motorRunning=false,motorReady=false;
-static uint8_t motorPhase=0;
-#ifndef LP_HOST_TEST
-#include <utility/SoftwareTimer.h>
-static SoftwareTimer motorTimer;
-static void motorLock(){taskENTER_CRITICAL();}
-static void motorUnlock(){taskEXIT_CRITICAL();}
-#else
-static void motorLock(){}
-static void motorUnlock(){}
-#endif
-static void writeMotorPhase(bool enabled){
- static const uint8_t phases[8]={1,3,2,6,4,12,8,9};
- for(uint8_t i=0;i<4;i++)digitalWrite(MOTOR_PINS[i],enabled&&bool(phases[motorPhase]&(1u<<i)));
-}
-static void setMotorRunning(bool enabled){
- motorLock();motorRunning=enabled&&motorReady;writeMotorPhase(motorRunning);motorUnlock();
-}
-static void motorTick(){
- motorLock();if(motorRunning){motorPhase=(motorPhase+1)&7;writeMotorPhase(true);}motorUnlock();
-}
-static void initMotor(){
- for(uint8_t pin:MOTOR_PINS){digitalWrite(pin,LOW);pinMode(pin,OUTPUT);}
-#ifndef LP_HOST_TEST
- motorTimer.begin(MOTOR_STEP_MS,[](TimerHandle_t){motorTick();});
- motorReady=motorTimer.getHandle()&&xTimerStart(motorTimer.getHandle(),0)==pdPASS;
-#else
- motorReady=true;
-#endif
- setMotorRunning(false);
-}
+@MOTOR_IMPLEMENTATION@
 @AUDIO_IMPLEMENTATION@
 static void pushFinishedFrame(){tft.drawRGBBitmap(0,0,rgbFrame,320,240);}
 @PCM_IMPLEMENTATION@
@@ -112,7 +82,7 @@ void setup(){
  Serial.println("LP boot: audio init");initAudio();
  Serial.println("LP boot: RFID init");initRfid();
  renderAt(0);
- Serial.println("LP boot: ready");Serial.println("LP player: registered UID selects song; p=play/pause, +/-=volume, i=diagnose, r=RFID logging, u=UID, b=buttons");
+ Serial.println("LP boot: ready");Serial.println("LP player: registered UID selects song; p=play/pause, +/-=volume, i=diagnose, r=RFID logging, u=UID, b=buttons, m=motor diagnostics");
 }
 void loop(){
  uint32_t now=millis();pollAudio();pumpAudio(now);
@@ -126,6 +96,7 @@ void loop(){
   else if(command=='p')togglePlayback();else if(command=='+')changeVolume(1);else if(command=='-')changeVolume(-1);
   else if(command=='i'){initRfid();printRfidDiagnostics();queueAudio(0x48,0);}
   else if(command=='r'){rfidDiagnostics=!rfidDiagnostics;printRfidDiagnostics();}
+  else if(command=='m')printMotorDiagnostics();
   else if(command=='u')printUid(lastUid,lastUidLength);
   else if(command=='b'){Serial.print("Buttons play/up/down=");Serial.print(digitalRead(PLAY_BUTTON));Serial.print('/');Serial.print(digitalRead(VOLUME_UP_BUTTON));Serial.print('/');Serial.println(digitalRead(VOLUME_DOWN_BUTTON));}
  }

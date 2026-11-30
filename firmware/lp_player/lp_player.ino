@@ -5,11 +5,11 @@
 #include <Adafruit_ILI9341.h>
 #include <MFRC522.h>
 #include "lp_assets.h"
-static_assert(LP_PACKAGE_ID==0xc472d624u,"Regenerate LP player and assets together");
+static_assert(LP_PACKAGE_ID==0x6315fb8fu,"Regenerate LP player and assets together");
 constexpr uint8_t TFT_CS=44,TFT_DC=3,TFT_RESET=4,RFID_CS=26,RFID_RESET=27;
 constexpr uint8_t PLAY_BUTTON=37,VOLUME_UP_BUTTON=38,VOLUME_DOWN_BUTTON=39;
 constexpr uint8_t MOTOR_PINS[4]={40,41,42,43};
-constexpr uint32_t MOTOR_STEP_MS=8;
+constexpr uint32_t MOTOR_START_MILLI_RPM=1800,MOTOR_TARGET_MILLI_RPM=7300,MOTOR_ACCEL_MILLI_RPM_S=2000,MOTOR_HALF_STEPS_REV=4096;
 Adafruit_ILI9341 tft(&SPI,TFT_DC,TFT_CS,TFT_RESET);
 MFRC522 rfid(RFID_CS,RFID_RESET);
 static uint16_t rgbFrame[320*240];
@@ -27,37 +27,128 @@ struct Button {
 static Button playButton{PLAY_BUTTON},volumeUpButton{VOLUME_UP_BUTTON},volumeDownButton{VOLUME_DOWN_BUTTON};
 static void applyEvent(LpEvent event);
 static void pushFinishedFrame();
-static bool motorRunning=false,motorReady=false;
-static uint8_t motorPhase=0;
-#ifndef LP_HOST_TEST
-#include <utility/SoftwareTimer.h>
-static SoftwareTimer motorTimer;
-static void motorLock(){taskENTER_CRITICAL();}
-static void motorUnlock(){taskEXIT_CRITICAL();}
-#else
-static void motorLock(){}
-static void motorUnlock(){}
-#endif
+
+#include <stdint.h>
+// Commanded motion only: no encoder, no stall or physical RPM measurement.
+struct LpMotorRamp {
+ bool running=false,fault=false;
+ uint8_t phase=0;
+ uint32_t startRpm,targetRpm,accel,stepsPerRev,rpm=0,nextUs=0,lastUs=0;
+ uint32_t steps=0,lateEvents=0,maxLateUs=0;
+ uint64_t remainder=0;
+ LpMotorRamp(uint32_t start,uint32_t target,uint32_t acceleration,uint32_t stepsRev)
+ :startRpm(start),targetRpm(target),accel(acceleration),stepsPerRev(stepsRev){}
+ uint32_t intervalUs()const{return uint32_t(60000000000ULL/(uint64_t(rpm)*stepsPerRev));}
+ void start(uint32_t now){
+  if(running)return; // Repeated play notifications must not restart the ramp.
+  running=true;fault=false;rpm=startRpm;remainder=0;lastUs=now;nextUs=now+intervalUs();
+ }
+ void stop(){running=false;rpm=0;remainder=0;}
+ bool tick(uint32_t now){
+  if(!running||int32_t(now-nextUs)<0)return false;
+  const uint32_t late=now-nextUs;
+  if(late>maxLateUs)maxLateUs=late;
+  if(late>100)++lateEvents;
+  // Never emit a burst of catch-up steps after a missed deadline.
+  if(late>=intervalUs()){fault=true;stop();return false;}
+  const uint32_t elapsed=now-lastUs;lastUs=now;
+  phase=(phase+1)&7;++steps;
+  if(rpm<targetRpm){
+   const uint64_t amount=uint64_t(accel)*elapsed+remainder;
+   const uint32_t delta=uint32_t(amount/1000000ULL);remainder=amount%1000000ULL;
+   rpm=delta>=targetRpm-rpm?targetRpm:rpm+delta;
+  }
+  nextUs+=intervalUs();
+  if(int32_t(nextUs-now)<100){fault=true;stop();return false;}
+  return true;
+ }
+};
+
+static LpMotorRamp motorMotion(MOTOR_START_MILLI_RPM,MOTOR_TARGET_MILLI_RPM,MOTOR_ACCEL_MILLI_RPM_S,MOTOR_HALF_STEPS_REV);
+static volatile bool motorRunning=false;
+static bool motorReady=false;
 static void writeMotorPhase(bool enabled){
  static const uint8_t phases[8]={1,3,2,6,4,12,8,9};
- for(uint8_t i=0;i<4;i++)digitalWrite(MOTOR_PINS[i],enabled&&bool(phases[motorPhase]&(1u<<i)));
+ for(uint8_t i=0;i<4;i++)digitalWrite(MOTOR_PINS[i],enabled&&bool(phases[motorMotion.phase]&(1u<<i)));
 }
-static void setMotorRunning(bool enabled){
- motorLock();motorRunning=enabled&&motorReady;writeMotorPhase(motorRunning);motorUnlock();
-}
+static void motorService(uint32_t now){motorMotion.tick(now);motorRunning=motorMotion.running;writeMotorPhase(motorRunning);}
+// TIMER4 is dedicated to this motor. TIMER0/RTC/RTOS timers are not repurposed.
+// Priority6: no RTOS, SPI, UART, allocation or logging in the interrupt.
+#ifndef LP_HOST_TEST
+#if defined(NRFX_TIMER4_ENABLED) && NRFX_TIMER4_ENABLED
+#error "Motor owns TIMER4; disable other TIMER4 users before building"
+#endif
+static uint32_t motorNowUs(){NRF_TIMER4->TASKS_CAPTURE[1]=1;return NRF_TIMER4->CC[1];}
 static void motorTick(){
- motorLock();if(motorRunning){motorPhase=(motorPhase+1)&7;writeMotorPhase(true);}motorUnlock();
+ motorService(motorNowUs());
+ if(motorRunning)NRF_TIMER4->CC[0]=motorMotion.nextUs;
+ else NRF_TIMER4->TASKS_STOP=1;
+}
+extern "C" void TIMER4_IRQHandler(void){
+ if(NRF_TIMER4->EVENTS_COMPARE[0]){NRF_TIMER4->EVENTS_COMPARE[0]=0;motorTick();}
+ __DSB();
+}
+#else
+static void motorTick(){motorService(motorMotion.nextUs);}
+#endif
+static void setMotorRunning(bool enabled){
+#ifndef LP_HOST_TEST
+ NVIC_DisableIRQ(TIMER4_IRQn);
+#endif
+ if(enabled&&motorReady){
+  if(!motorMotion.running){
+#ifndef LP_HOST_TEST
+   NRF_TIMER4->TASKS_STOP=1;NRF_TIMER4->TASKS_CLEAR=1;
+#endif
+   motorMotion.start(0);
+#ifndef LP_HOST_TEST
+   NRF_TIMER4->EVENTS_COMPARE[0]=0;NRF_TIMER4->CC[0]=motorMotion.nextUs;
+   NVIC_ClearPendingIRQ(TIMER4_IRQn);NRF_TIMER4->TASKS_START=1;
+#endif
+  }
+ }else{
+#ifndef LP_HOST_TEST
+  NRF_TIMER4->TASKS_STOP=1;NRF_TIMER4->EVENTS_COMPARE[0]=0;NVIC_ClearPendingIRQ(TIMER4_IRQn);
+#endif
+  motorMotion.stop();
+ }
+ motorRunning=motorMotion.running;writeMotorPhase(motorRunning);
+#ifndef LP_HOST_TEST
+ if(motorReady)NVIC_EnableIRQ(TIMER4_IRQn);
+#endif
 }
 static void initMotor(){
  for(uint8_t pin:MOTOR_PINS){digitalWrite(pin,LOW);pinMode(pin,OUTPUT);}
 #ifndef LP_HOST_TEST
- motorTimer.begin(MOTOR_STEP_MS,[](TimerHandle_t){motorTick();});
- motorReady=motorTimer.getHandle()&&xTimerStart(motorTimer.getHandle(),0)==pdPASS;
-#else
- motorReady=true;
+ NVIC_DisableIRQ(TIMER4_IRQn);
+ NRF_TIMER4->TASKS_STOP=1;NRF_TIMER4->INTENCLR=0xffffffff;
+ NRF_TIMER4->MODE=TIMER_MODE_MODE_Timer;NRF_TIMER4->BITMODE=TIMER_BITMODE_BITMODE_32Bit;
+ NRF_TIMER4->PRESCALER=4; // 16MHz / 16 = 1MHz, free-running absolute deadlines.
+ NRF_TIMER4->SHORTS=0;NRF_TIMER4->TASKS_CLEAR=1;NRF_TIMER4->EVENTS_COMPARE[0]=0;
+ NRF_TIMER4->INTENSET=TIMER_INTENSET_COMPARE0_Msk;
+ NVIC_SetPriority(TIMER4_IRQn,6);NVIC_ClearPendingIRQ(TIMER4_IRQn);
 #endif
- setMotorRunning(false);
+ motorReady=true;setMotorRunning(false);
 }
+static void printMotorDiagnostics(){
+#ifndef LP_HOST_TEST
+ const bool enabled=NVIC_GetEnableIRQ(TIMER4_IRQn);NVIC_DisableIRQ(TIMER4_IRQn);
+#endif
+ const LpMotorRamp snapshot=motorMotion;
+#ifndef LP_HOST_TEST
+ if(enabled)NVIC_EnableIRQ(TIMER4_IRQn);
+#endif
+ Serial.print("Motor commanded milliRPM=");Serial.print(snapshot.rpm);
+ Serial.print(" target=");Serial.print(MOTOR_TARGET_MILLI_RPM);
+ Serial.print(" running=");Serial.print(snapshot.running);
+ Serial.print(" ramping=");Serial.print(snapshot.running&&snapshot.rpm<snapshot.targetRpm);
+ Serial.print(" steps=");Serial.print(snapshot.steps);
+ Serial.print(" lateEvents(>100us)=");Serial.print(snapshot.lateEvents);
+ Serial.print(" maxLateUs=");Serial.print(snapshot.maxLateUs);
+ Serial.print(" timingFault=");Serial.println(snapshot.fault);
+ Serial.println("Commanded speed only; physical RPM/stall is not measured.");
+}
+
 struct AudioPacket {uint8_t command;uint16_t value;};
 static AudioPacket audioQueue[8];static uint8_t audioCount=0,audioRx[10],audioRxSize=0;
 static uint16_t audioLoadedTrack=0;static uint32_t lastAudioSend=0;
@@ -287,7 +378,7 @@ void setup(){
  Serial.println("LP boot: audio init");initAudio();
  Serial.println("LP boot: RFID init");initRfid();
  renderAt(0);
- Serial.println("LP boot: ready");Serial.println("LP player: registered UID selects song; p=play/pause, +/-=volume, i=diagnose, r=RFID logging, u=UID, b=buttons");
+ Serial.println("LP boot: ready");Serial.println("LP player: registered UID selects song; p=play/pause, +/-=volume, i=diagnose, r=RFID logging, u=UID, b=buttons, m=motor diagnostics");
 }
 void loop(){
  uint32_t now=millis();pollAudio();pumpAudio(now);
@@ -301,6 +392,7 @@ void loop(){
   else if(command=='p')togglePlayback();else if(command=='+')changeVolume(1);else if(command=='-')changeVolume(-1);
   else if(command=='i'){initRfid();printRfidDiagnostics();queueAudio(0x48,0);}
   else if(command=='r'){rfidDiagnostics=!rfidDiagnostics;printRfidDiagnostics();}
+  else if(command=='m')printMotorDiagnostics();
   else if(command=='u')printUid(lastUid,lastUidLength);
   else if(command=='b'){Serial.print("Buttons play/up/down=");Serial.print(digitalRead(PLAY_BUTTON));Serial.print('/');Serial.print(digitalRead(VOLUME_UP_BUTTON));Serial.print('/');Serial.println(digitalRead(VOLUME_DOWN_BUTTON));}
  }

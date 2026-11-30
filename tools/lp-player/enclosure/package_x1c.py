@@ -1,17 +1,17 @@
-"""Package the current eight-part enclosure for X1C; invoked by build_enclosure.py."""
+"""Package the current seven-part enclosure for X1C; invoked by build_enclosure.py."""
 import sys,json,zipfile,struct,ast,math,os
 from pathlib import Path
 import xml.etree.ElementTree as E
 import numpy as np
 import manifold3d as M
-REV='27' # Current eight-part geometry, no per-version output folders
+REV='27' # Current seven-part geometry, no per-version output folders
 ROOT=Path(__file__).resolve().parents[3]; OUT=ROOT/'projects/lp-player/design/current'; PD=OUT/'print';PD.mkdir(exist_ok=True)
-for stale in list(PD.glob('lp_*.3mf'))+list(PD.glob('lp_*.stl')):stale.unlink()
+for stale in list(PD.glob('lp_*.3mf'))+list(PD.glob('lp_*.stl'))+list(PD.glob('screw_fit_*'))+list(PD.glob('fit_*')):stale.unlink()
 ns={'m':'http://schemas.microsoft.com/3dmanufacturing/core/2015/02'}
 tree=ast.parse((Path(__file__).parent/'build_enclosure.py').read_text())
 exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('mesh','export')],type_ignores=[]),'helpers','exec'))
 with zipfile.ZipFile(ROOT/'RFIDRecordPlayer.3mf') as z:settings=json.loads(z.read('Metadata/project_settings.config'))
-settings.update({'printer_model':'Bambu Lab X1 Carbon','printer_variant':'0.4','printer_settings_id':'Bambu Lab X1 Carbon 0.4 nozzle','print_settings_id':'0.20mm Standard @BBL X1C','filament_settings_id':['Bambu PLA Basic @BBL X1C'],'filament_type':['PLA'],'filament_colour':['#FFFFFF'],'filament_map':['1'],'filament_map_mode':'Manual','curr_bed_type':'Textured PEI Plate','nozzle_diameter':['0.4'],'layer_height':'0.2','wall_loops':'4','sparse_infill_density':'25%','sparse_infill_pattern':'gyroid','enable_prime_tower':'0','enable_support':'1','support_type':'tree(auto)','support_threshold_angle':'40','brim_type':'outer_only','brim_width':'4','printable_area':['0x0','256x0','256x256','0x256']})
+settings.update({'printer_model':'Bambu Lab X1 Carbon','printer_variant':'0.4','printer_settings_id':'Bambu Lab X1 Carbon 0.4 nozzle','print_settings_id':'0.20mm Standard @BBL X1C','filament_settings_id':['Bambu PLA Basic @BBL X1C'],'filament_type':['PLA'],'filament_colour':['#000000'],'filament_map':['1'],'filament_map_mode':'Manual','curr_bed_type':'Textured PEI Plate','nozzle_diameter':['0.4'],'layer_height':'0.2','wall_loops':'4','sparse_infill_density':'25%','sparse_infill_pattern':'gyroid','enable_prime_tower':'0','enable_support':'1','support_type':'tree(auto)','support_threshold_angle':'40','brim_type':'outer_only','brim_width':'4','printable_area':['0x0','256x0','256x256','0x256']})
 # Existing reference settings already select X1C / PLA; clear inherited assembly-only state.
 settings.pop('filament_colour_type',None)
 (PD/'x1c-settings.json').write_text(json.dumps(settings,indent=2))
@@ -32,7 +32,7 @@ def project(path,name,solid,support=True,brim=4):
   shift[0]=20-lo[0];brim=0 # clear X1C front-left excluded18x28 region
  if 210<size[0]<=230 and size[1]>220:shift[0]=24-lo[0] # 4mm brim clear of X1C18x28 excluded corner
  solid=solid.translate(shift)
- export(path,[(name,solid,'#FFFFFF')])
+ export(path,[(name,solid,'#000000')])
  with zipfile.ZipFile(path) as z:items={n:z.read(n) for n in z.namelist()}
  conf=dict(settings);conf['enable_support']='1' if support else '0';conf['brim_width']=str(brim);conf['brim_type']='outer_only' if brim else 'no_brim'
  if int(REV)>=13 and ('Base shell' in name or name.startswith('Lid -')):
@@ -62,24 +62,16 @@ for row in json.loads((Path(os.environ['LP_CAD_WORK'])/'individual-print-parts/i
  solid=readsolid(Path(os.environ['LP_CAD_WORK'])/'individual-print-parts'/row['file']);name=row['name']
  # Vertical PCB frame parts are laid with their broad planar face on the bed.
  if 'Three-button' in name or 'ILI9341' in name:solid=solid.rotate((90,0,0))
- if REV=='27' and name.startswith('Lid -'):solid=solid.rotate((180,0,0))
+ if REV=='27' and (name.startswith('Lid -') or name.startswith('LP TEST') or 'raised stand' in name):solid=solid.rotate((180,0,0))
  # Battery straps have underside flat; other broad structural trays stay in assembly orientation.
  support=any(a in name for a in ['Base shell','motor bridge','tray','Deck'])
- report.append(project(PD/('lp_'+Path(row['file']).stem+'.3mf'),name,solid,support,4 if support else 0))
-# Three interchangeable sliding-fit coupons. Fixed electronic footprints are never globally scaled.
+ report.append(project(PD/row.get('output_file','lp_'+Path(row['file']).stem+'.3mf'),name,solid,support,4 if support else (3 if 'shaft hub' in name.lower() else 0)))
+# Same dovetail as the case, offered at three clearances before a full print.
 def box(x,y,z,w,d,h):return M.Manifold.cube((w,d,h)).translate((x,y,z))
-for code,gap in [('A',.15),('B',.20),('C',.30)]:
- if REV in ('26','27'):
-  # Test the revised mounting mechanism, not an unrelated sliding joint.
-  pilot={'A':2.4,'B':2.6,'C':2.8}[code]
-  boss=M.Manifold.cylinder(12,4.3,circular_segments=64)-M.Manifold.cylinder(12,pilot/2,circular_segments=64).translate((0,0,1.6))
-  boss=boss+box(-6,-6,0,12,12,2)
-  cap=box(14,-7,0,16,14,4.4)-M.Manifold.cylinder(6,1.7,circular_segments=64).translate((22,0,-.1))-M.Manifold.cylinder(3,3.15,circular_segments=64).translate((22,0,2))
-  report.append(project(PD/f'screw_fit_{code}_pilot{pilot:.1f}mm.3mf',f'SCREW FIT {code}: pilot {pilot:.1f}mm / head recess6.3mm',boss+cap,False,0))
-  continue
- # 10mm tongue into 10+2gap socket, each socket/tongue separate bodies for testing.
- female=box(0,0,0,20,18,5)-box(5-gap,3-gap,1.6,10+2*gap,12+2*gap,5)
- male=box(26,0,0,16,3,5)+box(29,3,0,10,12,3)
- report.append(project(PD/f'fit_{code}_side-gap{gap:.2f}mm.3mf',f'FIT {code}: side gap {gap:.2f}mm',female+male,False,0))
+exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('tongue','joint_socket')],type_ignores=[]),'fit_helpers','exec'))
+for code,gap in [('A',.2),('B',.3),('C',.4)]:
+ male=box(0,0,0,8,14,9.5)+tongue(7,2.5,7).translate((-116,0,0))
+ female=(box(124,0,0,11,14,11.5)-joint_socket(7,-10,19.8,gap)).translate((-98,0,0))
+ report.append(project(PD/f'fit_{code}_gap{gap:.1f}mm.3mf',f'DOVETAIL {code}: side gap {gap:.1f}mm, insert vertically',male+female,False,0))
 (PD/'print-manifest.json').write_text(json.dumps(report,indent=2))
 print('Packaged',len(report),'projects. Maximum part dimension',max(max(r['size_mm']) for r in report))

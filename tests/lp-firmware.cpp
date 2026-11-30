@@ -112,5 +112,10 @@ int main(){
   flush();reply(0x3d,lpTracks[0].trackNumber);assert(player.active==1&&motorRunning);
   reply(0x3d,lpTracks[1].trackNumber);assert(player.active==-1&&coils()==0);
  }
+ setMotorRunning(true);assert(coils()!=0);
+ motorService(motorMotion.nextUs+motorMotion.intervalUs());
+ assert(motorMotion.fault&&!motorRunning&&coils()==0);
+ setMotorRunning(true);assert(!motorMotion.fault&&motorRunning&&motorMotion.rpm==MOTOR_START_MILLI_RPM);
+ setMotorRunning(false);assert(coils()==0);printMotorDiagnostics();
  puts("PASS: no-touch startup, physical buttons, half-step sequence/coils-off, DF completion/errors, UID gate and audio queue");
 }

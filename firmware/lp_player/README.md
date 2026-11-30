@@ -48,3 +48,7 @@ See ../../README.md and ../../docs/WIRING.md for setup, commands and wiring.
 Building does not upload. Before any requested upload verify the connected
 board and preserve its recovery path. Existing-board recovery is under
 projects/recovery/ relative to the project root.
+
+Motor defaults: ramp1.8 to7.3 commanded RPM at2RPM/s, dedicated TIMER4. Serial m
+reports command/timing counters only, not measured speed or stalls. See main
+README and docs/NEXT_STEPS.md for hardware handoff; no automatic upload.

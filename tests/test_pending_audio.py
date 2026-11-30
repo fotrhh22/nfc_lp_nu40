@@ -45,6 +45,13 @@ class PendingAudioTest(unittest.TestCase):
    result=subprocess.run(command,capture_output=True,text=True);self.assertNotEqual(result.returncode,0);self.assertIn('distinct integers',result.stderr)
    self.assertEqual(before,(assets.read_bytes(),manifest.read_bytes()))
    hardware.write_text(original_hardware)
+   for key,value in [('motorStartRpm',True),('motorTargetRpm',8),('motorTargetRpm',float('nan')),('motorAccelerationRpmPerSec',0),('motorHalfStepsPerRevolution',4096.5),('motorStartRpm',3)]:
+    bad=json.loads(original_hardware);bad[key]=value
+    if key=='motorStartRpm' and value==3:bad['motorTargetRpm']=2
+    hardware.write_text(json.dumps(bad))
+    result=subprocess.run(command,capture_output=True,text=True);self.assertNotEqual(result.returncode,0)
+    self.assertEqual(before,(assets.read_bytes(),manifest.read_bytes()))
+   hardware.write_text(original_hardware)
    result=subprocess.run(command+['--prepare-sd'],capture_output=True,text=True);self.assertNotEqual(result.returncode,0);self.assertIn('Actual MP3 files are pending',result.stderr)
    self.assertFalse((library/'sd-card').exists());self.assertEqual(before,(assets.read_bytes(),manifest.read_bytes()))
    # Supplying the real MP3/WAV clears pending flags while retaining the explicit spectrum reference.

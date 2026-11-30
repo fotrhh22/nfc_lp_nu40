@@ -25,8 +25,9 @@ for prefix,axis in [('28BYJ',2),('RC522 RFID reader PCB',2),('ULN2003A PCB',2),(
  for d in range(0,101 if axis==2 else 41,2):
   shift=[0,0,0];shift[axis]=d;vol=(base^p['solid'].translate(shift)).volume()
   if vol>.05:collisions.append(dict(offset_mm=d,mm3=vol))
- motion.append(dict(part=p['name'],direction='upwards Z'if axis==2 else'inside +Y',collision_samples=collisions))
+ motion.append(dict(part=p['name'],direction='upwards Z'if axis==2 else'inside +Y',collision_samples=collisions,requires_elastic_deflection=False))
 (OUT/'assembly-motion-review.json').write_text(json.dumps({'method':'Saved meshes; 2mm-spaced samples over100mm for Z or40mm for Y; case-only obstacles, other electronics absent. Not continuous motion/cable/screwdriver certification.','results':motion},ensure_ascii=False,indent=2))
+assert not any(r['collision_samples'] for r in motion if not r['requires_elastic_deflection']), 'Rigid assembly path blocked'
 print('Assembly insertion samples:',[(r['part'],r['collision_samples'])for r in motion if r['collision_samples']],flush=True)
 # Top view of all electronic placeholders, with the lid removed.
 source=(Path(__file__).parent/'build_enclosure.py').read_text();t=ast.parse(source);f=next(a for a in t.body if isinstance(a,ast.FunctionDef)and a.name=='scene');code=ast.get_source_segment(source,f)
@@ -34,7 +35,7 @@ code=code.replace('def scene(', 'def top_scene(').replace('u=np.array([1,-.65,0.
 exec(code,globals())
 top_scene([p for p in parts if p['group']!='lid'],size=(1300,1300)).save(OUT/'top-layout-preview.png')
 # Exactly eight production pieces; coupons are deliberately excluded.
-rows=json.loads((OUT/'print/print-manifest.json').read_text());rows=[r for r in rows if r['file'].startswith('lp_')];assert len(rows)==8
+rows=json.loads((OUT/'print/print-manifest.json').read_text());rows=[r for r in rows if r['file'].startswith('lp_')];assert len(rows)==7
 production=[]
 for row in rows:
  saved=load(OUT/'print'/row['file']);assert len(saved)==1
@@ -46,7 +47,8 @@ sheet=Image.new('RGB',(1800,1000),'#F4F3EF');font=ImageFont.truetype('/System/Li
 for i,row in enumerate(rows):
  p=load(OUT/'print'/row['file'])
  for item in p:item['color']=['#448EA4','#448EA4','#C99953','#D8C8AC','#D8C8AC','#D8C8AC','#D8C8AC','#82969D'][i]
- view=scene(p,size=(450,440));x=(i%4)*450;y=(i//4)*500;sheet.paste(view,(x,y+40));draw.text((x+15,y+12),f"{i+1:02d}  "+['TFT frame','Button frame','Shaft hub','Case LEFT','Case RIGHT','Lid LEFT','Lid RIGHT','Platter'][i],font=font,fill='#293F49')
+ view=scene(p,size=(450,440));x=(i%4)*450;y=(i//4)*500;sheet.paste(view,(x,y+40));draw.text((x+15,y+12),row['file']+'  '+{'lp_03.3mf':'Shaft hub','lp_04.3mf':'Case LEFT','lp_05.3mf':'Case RIGHT','lp_06.3mf':'Lid LEFT','lp_07.3mf':'Lid RIGHT','lp_08.3mf':'Platter','lp_09.3mf':'Breadboard stand'}[row['file']],font=font,fill='#293F49')
  dims=' x '.join(f'{v:.1f}'for v in row['size_mm'])+' mm (individual scale)';draw.text((x+15,y+40),dims,font=ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial.ttf',16),fill='#526771')
-sheet.save(OUT/'eight-parts-preview.png')
+sheet.save(OUT/'parts-preview.png')
+(OUT/'eight-parts-preview.png').unlink(missing_ok=True)
 print('Review images saved')
