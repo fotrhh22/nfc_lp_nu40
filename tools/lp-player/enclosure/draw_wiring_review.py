@@ -1,6 +1,6 @@
 from PIL import Image,ImageDraw,ImageFont
 from pathlib import Path
-P=Path('/Users/hunhokang/Downloads/nfc-lp-table/projects/lp-player/design/wiring-review');P.mkdir(exist_ok=True)
+P=Path(__file__).resolve().parents[3]/'projects/lp-player/design/wiring-review';P.mkdir(exist_ok=True)
 FONT='/System/Library/Fonts/AppleSDGothicNeo.ttc'
 C={'bg':'#F7F7F3','ink':'#233641','gnd':'#41464D','spi':'#297EA9','button':'#B67523','uart':'#8D56A1','gpio':'#6C8B35','v3':'#169D91','v5':'#DB5B34','bat':'#BC3951','light':'#DADDD9'}
 im=Image.new('RGB',(2200,1800),C['bg']);d=ImageDraw.Draw(im)
@@ -36,7 +36,7 @@ box((1750,1160,2120,1300),'28BYJ-48 모터',fill='#E9EFD9',sub='기존 5선 커�
 ribbon([(1940,1080),(1940,1160)],'gpio',5,7);note(1958,1102,'모터 소켓에 꽂기',size=21)
 box((1200,1450,1490,1610),'리튬 배터리',fill='#F6E0E3',sub='보호된 출력 + / −',size=28)
 box((1690,1430,2025,1555),'MT3608',fill='#F6E0E3',sub='IN +/− → OUT 5V +/−',size=27)
-box((1690,1640,2025,1760),'USB-C 전원 모듈',fill='#E0EAF7',sub='배터리 입력 → USB-C 출력',size=27)
+box((1690,1640,2025,1760),'Anker A1665',fill='#E0EAF7',sub='독립 USB-C 출력 → NU40',size=27)
 box((110,760,305,875),'스피커',fill='#E7E1EF',sub='SPK1 / SPK2',size=27)
 line([(160,875),(160,915)],'uart',4)
 line([(235,875),(235,915)],'uart',4)
@@ -94,16 +94,16 @@ line([(1210,1240),(1625,1240)],'gnd',8);txt(1250,1195,'BAT− : 배터리 입력
 line([(1290,1450),(1290,1330),(1210,1330),(1210,1160)],'bat',5)
 line([(1410,1450),(1410,1360),(1240,1360),(1240,1240)],'gnd',5)
 line([(1625,1160),(1660,1160),(1660,1470),(1690,1470)],'bat',5,True)
-line([(1660,1470),(1660,1670),(1690,1670)],'bat',5)
+# No lithium branch to A1665
 line([(1625,1240),(1635,1240),(1635,1515),(1690,1515)],'gnd',5,True)
-line([(1635,1515),(1635,1720),(1690,1720)],'gnd',5)
+# No lithium branch to A1665
 # MT output to motor supply, NOT tied to USB output.
 line([(2025,1470),(2150,1470),(2150,1000),(2120,1000)],'v5',6)
 line([(2025,1520),(2170,1520),(2170,1040),(2120,1040)],'gnd',5)
 note(2040,1320,'OUT 5V\n+ / −','v5',22)
 # USB-C physical cable from output B to NU40 port.
 ribbon([(2025,1690),(2115,1690),(2115,1775),(1050,1775),(1050,1320),(600,1320),(600,1155)],'v5',2,8)
-note(570,1340,'USB-C 케이블 → NU40 USB-C\nMT의 출력과 USB 모듈 출력은 서로 연결하지 않음','v5',24)
+note(570,1340,'USB-C 케이블 → NU40 USB-C\nMT 5V와 A1665 USB 5V의 +출력은 연결하지 않음','v5',24)
 # Bottom-left notes including unresolved power and detailed illustration reference.
 box((70,1430,1050,1705),'그림을 읽는 기준',fill='#FFFFFF',size=28)
 txt(95,1490,'• 보드 2의 가로 연결 묶음은 줄마다 서로 다른 신호입니다.\n• 여러 가닥 묶음은 전기적으로 한 선으로 합친다는 뜻이 아닙니다.\n• TFT VCC / LED는 실제 모듈 전압 확인 후 전원선 추가.\n• BAT−와 출력 GND의 관계는 실제 보호회로/모듈 단자 확인 필요.\n• 배터리·모터 전류를 감당하는 접점/점퍼선 규격은 별도 확인.',23)
@@ -126,3 +126,34 @@ txt(425,665,'헤더 핀',24);txt(555,665,'남은 칸 ①',24);txt(715,705,'남�
 box((70,790,1545,905),'전용 신호는 한 칸만 사용하면 됨',sub='예: P1.05 → 재생 버튼 / P1.12 → TFT CS. GND는 긴 레일로 빼서 여러 곳으로 분배.',size=25)
 im.save(P/'02-two-spare-holes.png')
 print(P)
+
+# Latest CAD placement overlaid with separated power and grouped signal routes.
+from pathlib import Path
+from PIL import Image,ImageDraw,ImageFont
+from docx import Document
+from docx.shared import Inches
+import json
+R=Path(__file__).resolve().parents[3];O=R/'projects/lp-player/design/wiring-review';im=Image.open(R/'배치도.png').convert('RGB');d=ImageDraw.Draw(im);F='/System/Library/Fonts/AppleSDGothicNeo.ttc'
+def f(n):return ImageFont.truetype(F,n)
+def line(points,color,width=6):d.line(points,fill=color,width=width,joint='curve')
+def label(x,y,t,color):
+ b=d.multiline_textbbox((x,y),t,font=f(20),spacing=4);d.rectangle((b[0]-5,b[1]-3,b[2]+5,b[3]+3),fill='#fffdf7');d.multiline_text((x,y),t,font=f(20),fill=color,spacing=4)
+red='#c45033';blue='#267fa9';green='#387b47';purple='#925391';orange='#b57920';gnd='#343b43'
+# paths deliberately separated; lines are grouped signals, not a common conductor.
+line([(225,600),(225,710),(1150,710),(1150,460),(1045,460)],red,8);label(455,672,'A1665 USB-C → NU40 USB-C',red)
+line([(1010,430),(1010,322),(900,322),(900,295)],blue);label(815,330,'TFT：SPI＋CS/DC/RST・전원/GND'.replace('：',' ').replace('・전원',' + 전원'),blue)
+line([(730,430),(730,308),(480,308),(480,285)],orange);label(470,370,'버튼 3신호 + 공통 GND',orange)
+line([(520,502),(480,502),(480,980),(400,980)],purple);label(137,895,'DFPlayer SPK1/SPK2 → 스피커',purple)
+line([(620,480),(1120,480),(1120,885)],blue);label(1110,490,'보드2로\nSPI/SS/RST\n모터 GPIO\n3.3V/GND',blue)
+line([(1115,820),(970,820),(970,785),(925,785)],blue);label(958,743,'RC522\n3.3V 전용',blue)
+line([(1120,900),(1140,900),(1140,1280),(790,1280),(790,1210)],green);label(810,1280,'P1.08~11 → ULN2003 IN1~4',green)
+line([(1000,1180),(1150,1180),(1150,1332),(1064,1332)],red);label(1118,1186,'리튬 배터리\n보호 출력\n→ MT IN',red)
+line([(895,1330),(830,1330),(830,1190),(807,1190)],red);label(830,1354,'MT OUT 5V → 드라이버',red)
+line([(715,1135),(715,1000),(655,1000),(655,880)],green);label(455,1040,'드라이버 → 모터 5선 커넥터',green)
+line([(1135,965),(1180,965),(1180,1230),(812,1230)],gnd,4);label(965,1000,'NU40 ↔ 드라이버\n신호 기준 GND 공유',gnd)
+# Bottom legend replaces only explanatory margin; dimensional layout retained.
+d.rectangle((70,1730,1600,1895),fill='#f7f6f2');label(85,1735,'빨강: 전원 경로 / 파랑: TFT·RFID·보드2 신호 / 초록: 모터 / 보라: 스피커 / 주황: 버튼',gnd)
+label(85,1772,'전원 +와 −는 각각 별도 배선. USB 5V와 MT3608 5V의 +출력을 서로 연결하지 않음.',red)
+label(85,1810,'신호 묶음은 여러 독립선이며 하나로 합치지 않음. 선 교차는 접속점이 아님. 실제 핀 번호는 DOCX 참조.',gnd)
+label(85,1848,'보조배터리 → NU40 / 모터 리튬 배터리 → MT3608 → ULN2003. USB-C B 경로 삭제.',gnd)
+im.save(O/'layout-wiring.png')

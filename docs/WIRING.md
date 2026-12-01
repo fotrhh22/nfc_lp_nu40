@@ -40,17 +40,24 @@ A common GND rail supplies TFT, DFPlayer and the button board. Bridge any split 
 Breadboard2 provides distinct SPI/SS/RST/motor signal junctions plus3.3V and GND.
 Do not join different signal strips together.
 
-Battery protected output +/− branches on dedicated BAT+/BAT− strips on breadboard2
-into BOTH MT3608 IN+/IN− and the USB-C power module's battery input. Adjust and
-measure MT3608 output to5V before connecting ULN2003 power +/GND. The USB module's
-5V output feeds NU40 USB-C. These two5V output positives must never be paralleled.
-Route MT3608-to-driver power/return directly rather than through the NU40 signal
-GND jumper. Connect NU40 and driver signal-reference GND at the protected output
-side appropriate to the actual modules; do not bypass a battery protection switch.
+Anker A1665 USB-C output powers NU40 USB-C through a C-to-C cable. The previous
+USB-C module B and its lithium-battery input branch are removed. A1665 lies on
+the left floor under the independently supported breadboard1; lp_09 raises
+breadboard1, NU40 and DFPlayer by12.6mm and keeps2mm above the powerbank.
 
-TFT VCC/backlight voltage, the USB module's actual input/output/protection terminals,
-and breadboard/jumper current capacity still require hardware verification.
-No battery charging/protection circuit or physical power performance is certified.
+The existing50x40x10mm lithium battery is retained for the motor only. Its
+protected output feeds MT3608 IN+/IN-. Adjust and measure MT3608 OUT to5V before
+connecting ULN2003 power+/GND. Do not parallel MT3608 and USB5V positive outputs.
+Route motor power/return directly between MT3608 and ULN2003; share NU40 and
+ULN2003 signal-reference GND without bypassing battery protection.
+
+TFT VCC/backlight voltage, A1665 low-current output behavior and actual C-to-C
+plug/bend clearance, battery protection, and jumper current capacity require
+physical verification. No new charging/protection circuitry is specified.
+
+Latest placement and wiring: projects/lp-player/design/current/배치도.png and
+projects/lp-player/design/wiring-review/layout-wiring.png. Final component list
+and placement DOCX are in design/current. Signal pin allocation above is unchanged.
 
 Motor uses dedicated nRF TIMER4 at1MHz, priority6, with no SPI/UART/RTOS calls
 in its ISR. Half-step commands ramp from1.8RPM to7.3RPM at2RPM/s. Pause/stop/error

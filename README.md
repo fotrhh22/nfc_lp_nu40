@@ -157,3 +157,17 @@ DFPlayer의 SD 재생 완료·오류·SD 제거 응답을 처리하며, 등록�
 
 동료 실물 시험은 [남은 작업](docs/NEXT_STEPS.md)의 모터 절차를 따릅니다.
 실제 모터·전원·LP 장착 시험과 업로드는 이번 구현에 포함되지 않았습니다.
+
+## 최신 출력 및 조립 자료
+
+- [출력 ZIP](projects/lp-player/design/current/print.zip): 개별 출력3MF/STL과 안내.
+- [조립 설명서](projects/lp-player/design/current/조립설명서.docx)
+- [내부 확인](projects/lp-player/design/current/internal.3mf) · [케이스만 확인](projects/lp-player/design/current/case-only.3mf)
+- [전체 조립](projects/lp-player/design/current/assembled.3mf) · [LP 포함 완성 모습](projects/lp-player/design/current/finished-with-lp.3mf)
+- [최신 배치도](projects/lp-player/design/current/배치도.png) · [배치 상세](projects/lp-player/design/current/배치_상세설명.docx)
+- [최종 부품 목록](projects/lp-player/design/current/최종_부품목록.md)
+
+확인용3MF는 직접 출력하지 않습니다. 실제 출력은 ZIP 안의 개별 파일을 사용합니다.
+원본 `RFIDRecordPlayer.3mf`와 핀맵 사진도 참조용으로 공유합니다.
+상위 `배치도.png`는 사용자 제공 원본이며 최신 배치는 위 current 경로를 사용합니다.
+이전 버전·압축 해제 사본·개인 음원·커버·카탈로그는 계속 Git에서 제외합니다.

@@ -1,7 +1,7 @@
 # Next steps
 
-1. Confirm actual TFT VCC/backlight requirements, USB-C module input/output and
-   protection terminals, and breadboard/jumper current capacity before power-up.
+1. Confirm actual TFT VCC/backlight requirements, A1665 USB-C cable fit/output behavior and
+   motor battery protection terminals, and breadboard/jumper current capacity before power-up.
 2. With power off, wire physical buttons, series1kΩ UART resistor, shared SPI,
    common signal GND and ULN2003 inputs following docs/WIRING.md. Set/measure
    MT3608 output5V separately. Do not parallel the two modules'5V outputs.
