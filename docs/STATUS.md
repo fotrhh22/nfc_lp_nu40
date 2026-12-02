@@ -1,4 +1,4 @@
-# Status — 2026-11-30
+# Status — 2026-12-02
 
 Independent NU40DK UID album player. Normal operation uses DFPlayer SD audio,
 RC522 and three physical buttons. TFT touch communication, calibration, filesystem
@@ -13,7 +13,7 @@ selection cancellation and audio failure release all four coils. USB PCM test mo
 remains available with motor disabled and existing I2S pins unchanged.
 
 Registered UID selects an album without autoplay. A physical play button starts
-playback. Playback/manual pause survive RFID gaps. Unknown tags cancel the prior
+playback. Playback permits one commanded revolution plus300ms without RFID; manual pause remains latched. Unknown tags cancel the prior
 selection. Ready-but-unstarted selection expires after60s. SD completion0x3D,
 error0x40 and SD removal0x3B reset the session and motor; stale different-track or
 pre-dispatch completion replies are ignored. Catalog-duration stopping remains a
@@ -22,13 +22,14 @@ cannot be uniquely associated with a playback generation by the module protocol.
 
 Freshness, catalog, spectrum, pending-audio/generator validation, controller,
 actual-sketch host tests and PCM buffer tests passed locally. NU40 compile passed:
-Flash632872 bytes, static RAM202152 bytes, remaining RAM35416 bytes. No board
-upload or physical SD write was performed during this work. These checks do not
+Flash634392 bytes, static RAM202172 bytes, remaining RAM35396 bytes. Package
+0xb4c8736c uploaded to the confirmed NU40; no physical SD was written. User
+confirmed screen, sustained rotation and LP removal stopping audio/motor. These checks do not
 prove physical motor speed, timer scheduling, load, audio synchronization, TFT
 power, USB module protection, button alignment or rotation-time RFID performance.
 
 Local CAD outputs remain in projects/lp-player/design/current; baseline inputs
-are in design/reference and historical outputs in design/archive.zip. Current
+are in design/reference; historical CAD archive was removed at user request. Current
 production count is six (lp_03..lp_08); lp_01 and lp_02 were removed. Case halves
 join by three vertical dovetails, lid halves by two. Five loose locating pegs
 connect the lift-off lid to the case. Nominal mating clearance is 0.3mm; optional
@@ -102,3 +103,45 @@ Cable plug fit and physical power behavior remain untested.
 Lithium battery cradle, floor pad and foam placeholder removed.
 Battery body remains at z3.4 as an orange placement reference on a flat floor.
 Production count stays7; latest11 projects passed local slicing.
+
+Cleanup: old CAD archive, These Tears media and older recovery packages removed.
+Latest recorded uploaded recovery65fcab2a retained. Current print7 extraction retained.
+
+TFT orientation is rotation3 (180 degrees from rotation1) for the printed enclosure.
+
+## Verified firmware — 2026-12-02
+
+Package0xb4c8736c was uploaded to the confirmed NU40. User confirmed screen,
+sustained rotation and LP removal stopping audio and motor. Local recovery DFU
+and report are projects/recovery/lp-player-b4c8736c; earlier recovery retained.
+No physical SD was written and no physical RPM measurement was performed.
+
+Removal detection is separate from LpState. It counts one commanded revolution
+since the last successful UID read, then allows300ms for scan scheduling. It arms
+when the motor actually starts; acceleration and queued UART start delay cannot
+consume a fixed steady-speed timeout. Manual pause keeps its selection.
+
+Shared SPI is explicitly initialized/reset/remapped with RC522 held in reset while
+TFT initializes at16MHz. Reader reset is driven low/high with50ms settling, and
+failed initialization retries each second. Serial d reads TFT ID/power at1MHz;
+SDO/MISO is required. Actual TFT returned0x93/0x41, RC522 returned0x82, and
+repeated successful UID reads were observed before user functional confirmation.
+
+Regression evidence:
+- The discarded8220ms watchdog stopped at3581/4096 commanded steps during the
+  ramp; the first full revolution takes9.254s. Tests now couple RFID to motor
+  motion and cover grace, repeated reads, pause/restart and counter wrap.
+- Blocking RFID work advances millis. Loop refreshes now after pollRfid so a
+  new scan timestamp is never compared against the older pre-SPI clock. Host
+  stubs model wake/select delays; removing the refresh fails the selection test.
+- A single failed reader init previously latched ready=false permanently. Tests
+  now cover repeated init failures followed by automatic recovery.
+
+The original blank-screen trigger was not isolated to one low-level cause;
+working reset/SPI initialization is now verified on this board. Reference
+record_player.py uses SimpleMFRC522.read_id_no_block and a separate Hall sensor
+for stop/start; it has no RFID-removal timeout or shared TFT/RC522 bus:
+https://github.com/fatihak/RFID-Record-Player/blob/main/record_player.py
+
+Remaining hardware checks: every sticker, repeated pause/resume and cold starts,
+measured RPM, loaded mechanical fit and extended temperature/timing stability.

@@ -22,7 +22,7 @@ def default_track():
     catalog = ROOT / 'projects/lp-player/catalog.json'
     data = json.loads(catalog.read_text())
     tracks = data.get('tracks', [])
-    track = next((t for t in tracks if t['id'] == 'these-tears'), tracks[0] if tracks else None)
+    track = tracks[0] if tracks else None
     if track is None:
         raise ValueError('Register a song in projects/lp-player/catalog.json first')
     if not track.get('audio') or track.get('audioPending'):
@@ -31,7 +31,7 @@ def default_track():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('file', nargs='?', help='Local audio; defaults to These Tears if registered, otherwise the first catalog track')
+    parser.add_argument('file', nargs='?', help='Local audio; defaults to the first catalog track')
     parser.add_argument('--speaker', action='store_true', help='Also play the default catalog song on DFPlayer; requires its existing SD file')
     parser.add_argument('--port')
     parser.add_argument('--volume', type=float, default=0.05, help='Amplitude 0..0.25; default 0.05')

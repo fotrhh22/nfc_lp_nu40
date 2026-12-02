@@ -20,12 +20,15 @@ static void reply(uint8_t command,uint16_t value,bool corrupt=false){
 }
 int main(){
  std::fill(mockPins,mockPins+64,HIGH);mockPins[38]=mockPins[39]=LOW;
- setup();assert(!player.playing&&transfers>0&&!sent(0x12));
+ rfid.hostVersion=255;setup();assert(!player.playing&&transfers>0&&!sent(0x12));
+ assert(!rfidReady&&rfid.hostInits==1&&SPI.begins==2&&SPI.ends==1);
+ tick(1100000);assert(!rfidReady&&rfid.hostInits==2);
+ rfid.hostVersion=0x92;tick(1100000);assert(rfidReady&&rfid.hostInits==3);
  // No touch GPIO or calibration mode, even with both volume buttons held at boot.
  assert(mockPinModes[35]==0&&motorReady&&!motorRunning&&coils()==0);
  for(uint8_t pin:MOTOR_PINS)assert(mockPinModes[pin]==OUTPUT);
  mockPins[38]=mockPins[39]=HIGH;
- assert(LP_TRACK_COUNT>0);rfid.uid.size=lpTracks[0].uidLength;memcpy(rfid.uid.uidByte,lpTracks[0].uid,rfid.uid.size);rfid.hostCard=true;tick(110000);flush();assert(!player.playing&&!sent(0x12));
+ assert(LP_TRACK_COUNT>0);rfid.uid.size=lpTracks[0].uidLength;memcpy(rfid.uid.uidByte,lpTracks[0].uid,rfid.uid.size);rfid.hostCard=true;tick(110000);flush();assert(player.active==0&&player.present&&!player.playing&&!sent(0x12));
  togglePlayback();assert(!motorRunning);flush();assert(player.playing&&sent(0x12)&&motorRunning);
  const unsigned phases[8]={1,3,2,6,4,12,8,9};
  for(unsigned i=0;i<16;i++){assert(coils()==phases[i%8]);motorTick();}
@@ -117,5 +120,15 @@ int main(){
  assert(motorMotion.fault&&!motorRunning&&coils()==0);
  setMotorRunning(true);assert(!motorMotion.fault&&motorRunning&&motorMotion.rpm==MOTOR_START_MILLI_RPM);
  setMotorRunning(false);assert(coils()==0);printMotorDiagnostics();
+ // RFID absence must release audio/motor only after a full commanded turn.
+ player.clearSelection();rfidWatch.reset();audioCount=0;rfid.hostCard=false;
+ applyEvent(player.scan(lpTracks[0].uid,lpTracks[0].uidLength,millis()));
+ togglePlayback();flush();assert(player.playing&&motorRunning);
+ const uint32_t checkpoint=motorStepSnapshot();
+ for(unsigned i=0;i<4095;i++)motorTick();
+ loop();assert(player.playing&&motorStepSnapshot()-checkpoint==4095);
+ motorTick();loop();assert(player.playing);
+ tick(350000);assert(player.active==-1&&!motorRunning&&coils()==0);
+ assert(audioCount==1&&audioQueue[0].command==0x16);
  puts("PASS: no-touch startup, physical buttons, half-step sequence/coils-off, DF completion/errors, UID gate and audio queue");
 }

@@ -24,8 +24,7 @@
    before printing the remaining eight. The case remains unchanged.
 
 Use the existing sources and canonical output folders. Run npm run lp:enclosure
-for current CAD exports, adding -- --validate for local X1C slicing. Prior work is
-recoverable from design/archive.zip; do not create another version folder per edit.
+for current CAD exports, adding -- --validate for local X1C slicing. Historical CAD backups were removed at user request; do not create another version folder per edit.
 
 Before full enclosure printing, try dovetail fit coupons and button PCB adhesive fixation.
 The lid is lift-off, not a locking carrying handle.
@@ -47,8 +46,13 @@ about8.22s/rev. Inspect rubbing and measure motor-supply5V under load. Run10min
 and inspect vibration/temperature. Record m diagnostics before/after. If unstable,
 reduce motorTargetRpm to5, regenerate/test/compile, and repeat. Software has no
 rotor sensor and cannot detect physical stalls automatically.
-Uploads require explicit target and recovery confirmation; no upload performed.
+Uploads require explicit target and recovery confirmation. Latest confirmed upload is0xb4c8736c.
 
 A motor timingFault stops motor coils only; audio state is unchanged. Read m,
 then pause/resume explicitly to retry from the starting command speed. Repeated
 faults require timing/interrupt investigation, not an automatic speed increase.
+
+2026-12-02 verification complete:0xb4c8736c uploaded; user confirmed screen,
+sustained rotation and LP removal stop. Still test every album sticker, repeated
+pause/resume and several cold starts; measured RPM/load/temperature remain
+unverified. Current reader watchdog counts commanded steps, not shaft feedback.

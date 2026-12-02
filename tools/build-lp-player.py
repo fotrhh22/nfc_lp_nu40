@@ -75,7 +75,9 @@ def main():
  # SPI/Serial1 currently use the board routing below; reject silent remapping.
  for k,v in {'spi_mosi':45,'spi_miso':46,'spi_sck':47,'dfplayer_uart_rx':33,'dfplayer_uart_tx':34}.items():
   if pins[k]!=v:raise ValueError('Unsupported SPI/UART remap: '+k)
+ if type(hardware.get('rotation'))!=int or hardware['rotation'] not in (1,3):raise ValueError('Landscape TFT rotation must be1 or3')
  hardware_cpp='\n'.join([
+  f"constexpr uint8_t TFT_ROTATION={hardware['rotation']};",
   f"constexpr uint8_t TFT_CS={pins['tft_cs']},TFT_DC={pins['tft_dc']},TFT_RESET={pins['tft_reset']},RFID_CS={pins['rfid_cs']},RFID_RESET={pins['rfid_reset']};",
   f"constexpr uint8_t PLAY_BUTTON={pins['button_play']},VOLUME_UP_BUTTON={pins['button_volume_up']},VOLUME_DOWN_BUTTON={pins['button_volume_down']};",
   'constexpr uint8_t MOTOR_PINS[4]={'+','.join(str(pins[f'motor_in{i}'])for i in range(1,5))+'};',
@@ -84,7 +86,7 @@ def main():
  if not catalog.exists():catalog=ROOT/'config/lp-catalog.example.json'
  data=json.loads(catalog.read_text());tracks=data.get('tracks',[]);seen=set();numbers=set();ids=set();asset_bytes=0
  if args.prepare_sd and any(not track.get('audio') or track.get('audioPending') for track in tracks):raise ValueError('Actual MP3 files are pending; cannot prepare SD audio from a spectrum reference')
- inputs=[Path(__file__),catalog,FONT,MONO,ROOT/'config/hardware.json']+[ROOT/'tools/lp-player'/name for name in ['player.ino.template','motor.h','motor.inc','controller.h','ui.h','audio.inc','spectrum.py','spectrum.h','pcm.inc','pcm_buffer.h']]
+ inputs=[Path(__file__),catalog,FONT,MONO,ROOT/'config/hardware.json']+[ROOT/'tools/lp-player'/name for name in ['player.ino.template','rfid_watch.h','motor.h','motor.inc','controller.h','ui.h','audio.inc','spectrum.py','spectrum.h','pcm.inc','pcm_buffer.h']]
  cpp=['#pragma once','#include <stdint.h>','#include <stddef.h>','#include <string.h>','#include <stdlib.h>','#include <stdio.h>']
  rows=[];manifest_tracks=[];spectra={}
  for i,track in enumerate(tracks):
@@ -136,7 +138,7 @@ def main():
  cpp.append('struct LpTrack {uint8_t uid[10],uidLength;uint16_t trackNumber;uint32_t durationMs;const uint16_t* cover;const uint8_t* titleMask;const uint8_t* artistMask;const uint8_t* spectrum;uint32_t spectrumFrames;const char* songId;};')
  cpp.append('const LpTrack lpTracks[] = {'+(','.join(rows) if rows else '{}')+'};')
  cpp.append(f'constexpr uint16_t LP_TRACK_COUNT={len(rows)};')
- cpp.extend((ROOT/'tools/lp-player'/name).read_text() for name in ['controller.h','spectrum.h','ui.h'])
+ cpp.extend((ROOT/'tools/lp-player'/name).read_text() for name in ['rfid_watch.h','controller.h','spectrum.h','ui.h'])
  hashes={str(p.relative_to(ROOT)) if p.is_relative_to(ROOT) else str(p):digest(p) for p in inputs}
  package=hashlib.sha256(json.dumps(hashes,sort_keys=True).encode()).hexdigest()[:8]
  cpp.append(f'constexpr uint32_t LP_PACKAGE_ID=0x{package}u;')

@@ -2,7 +2,7 @@
 
 Run from the project root after generating, testing, compiling and uploading the
 LP firmware. Requires macOS Python 3 and ffmpeg. No other project is used at run
-time. The default audio is These Tears if registered, otherwise the first song in this project's private catalog.
+time. The default audio is the first song in this project's private catalog.
 
 ```sh
 python3 tools/lp-player/play_usb_pcm.py

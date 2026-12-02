@@ -21539,6 +21539,24 @@ constexpr uint8_t LP_SPECTRUM_FRAME_BYTES=15;
 struct LpTrack {uint8_t uid[10],uidLength;uint16_t trackNumber;uint32_t durationMs;const uint16_t* cover;const uint8_t* titleMask;const uint8_t* artistMask;const uint8_t* spectrum;uint32_t spectrumFrames;const char* songId;};
 const LpTrack lpTracks[] = {{{91,181,230,206,0,0,0,0,0,0},4,1,230644u,lpCover0,lpTitle0,lpArtist0,lpSpectrum0,2307u,"underneath-the-tree"},{{107,81,168,206,0,0,0,0,0,0},4,2,211968u,lpCover1,lpTitle1,lpArtist1,lpSpectrum1,2120u,"make-it-to-christmas"},{{91,196,115,206,0,0,0,0,0,0},4,3,263036u,lpCover2,lpTitle2,lpArtist2,lpSpectrum2,2631u,"last-christmas"},{{107,134,70,206,0,0,0,0,0,0},4,4,242645u,lpCover3,lpTitle3,lpArtist3,lpSpectrum3,2427u,"santa-cant-you-hear-me"},{{91,227,26,206,0,0,0,0,0,0},4,5,201468u,lpCover4,lpTitle4,lpArtist4,lpSpectrum4,2015u,"like-its-christmas"},{{91,206,215,206,0,0,0,0,0,0},4,6,227808u,lpCover5,lpTitle5,lpArtist5,lpSpectrum5,2279u,"25th"},{{107,159,130,206,0,0,0,0,0,0},4,7,200133u,lpCover6,lpTitle6,lpArtist6,lpSpectrum6,2002u,"snow-in-california"},{{91,254,186,206,0,0,0,0,0,0},4,8,204022u,lpCover7,lpTitle7,lpArtist7,lpSpectrum7,2041u,"santa-tell-me"},{{107,47,190,206,0,0,0,0,0,0},4,9,241580u,lpCover8,lpTitle8,lpArtist8,lpSpectrum8,2416u,"all-i-want-for-christmas-is-you"}};
 constexpr uint16_t LP_TRACK_COUNT=9;
+#pragma once
+#include <stdint.h>
+// Motor commands, not measured shaft angle. Allow scan scheduling after a turn.
+struct LpRfidWatch {
+ bool armed=false,waiting=false;
+ uint32_t seenSteps=0,graceAtMs=0;
+ static constexpr uint32_t scanGraceMs=300;
+ void reset(){armed=waiting=false;}
+ void seen(uint32_t steps){seenSteps=steps;waiting=false;}
+ bool tick(bool playing,bool running,uint32_t steps,uint32_t stepsPerTurn,uint32_t now){
+  if(!playing||!running){reset();return false;}
+  if(!armed){armed=true;seen(steps);return false;}
+  if(uint32_t(steps-seenSteps)<stepsPerTurn)return false;
+  if(!waiting){waiting=true;graceAtMs=now;return false;}
+  return uint32_t(now-graceAtMs)>=scanGraceMs;
+ }
+};
+
 enum class LpEvent:uint8_t {None,Start,Resume,Pause,Stop};
 struct LpState {
  int16_t active=-1;
@@ -21653,4 +21671,4 @@ static inline void lpRender(uint16_t* pixels,const LpState& state,uint32_t now){
  c.rect(270,195,36,30,dim);c.rect(282,208,12,3,white);c.rect(287,203,3,13,white);
 }
 
-constexpr uint32_t LP_PACKAGE_ID=0x6315fb8fu;
+constexpr uint32_t LP_PACKAGE_ID=0xb4c8736cu;

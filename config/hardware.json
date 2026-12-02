@@ -3,7 +3,7 @@
   "display": "ILI9341",
   "width": 320,
   "height": 240,
-  "rotation": 1,
+  "rotation": 3,
   "pins": {
     "tft_cs": 44,
     "tft_dc": 3,

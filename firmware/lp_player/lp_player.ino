@@ -5,7 +5,8 @@
 #include <Adafruit_ILI9341.h>
 #include <MFRC522.h>
 #include "lp_assets.h"
-static_assert(LP_PACKAGE_ID==0x6315fb8fu,"Regenerate LP player and assets together");
+static_assert(LP_PACKAGE_ID==0xb4c8736cu,"Regenerate LP player and assets together");
+constexpr uint8_t TFT_ROTATION=3;
 constexpr uint8_t TFT_CS=44,TFT_DC=3,TFT_RESET=4,RFID_CS=26,RFID_RESET=27;
 constexpr uint8_t PLAY_BUTTON=37,VOLUME_UP_BUTTON=38,VOLUME_DOWN_BUTTON=39;
 constexpr uint8_t MOTOR_PINS[4]={40,41,42,43};
@@ -14,6 +15,9 @@ Adafruit_ILI9341 tft(&SPI,TFT_DC,TFT_CS,TFT_RESET);
 MFRC522 rfid(RFID_CS,RFID_RESET);
 static uint16_t rgbFrame[320*240];
 static LpState player;
+static LpRfidWatch rfidWatch;
+static uint32_t lastRfidInitMs=0;
+static constexpr uint32_t TFT_SPI_HZ=16000000;
 static bool uiDirty=true,rfidReady=false;
 static uint32_t lastDrawMs=0,lastRfidMs=0;
 static uint8_t lastUid[10],lastUidLength=0;
@@ -147,6 +151,17 @@ static void printMotorDiagnostics(){
  Serial.print(" maxLateUs=");Serial.print(snapshot.maxLateUs);
  Serial.print(" timingFault=");Serial.println(snapshot.fault);
  Serial.println("Commanded speed only; physical RPM/stall is not measured.");
+}
+
+static uint32_t motorStepSnapshot(){
+#ifndef LP_HOST_TEST
+ const bool enabled=NVIC_GetEnableIRQ(TIMER4_IRQn);NVIC_DisableIRQ(TIMER4_IRQn);
+#endif
+ const uint32_t steps=motorMotion.steps;
+#ifndef LP_HOST_TEST
+ if(enabled)NVIC_EnableIRQ(TIMER4_IRQn);
+#endif
+ return steps;
 }
 
 struct AudioPacket {uint8_t command;uint16_t value;};
@@ -341,12 +356,18 @@ static void printUid(const uint8_t* uid,uint8_t size){
  for(uint8_t i=0;i<size;i++){Serial.print(hex[uid[i]>>4]);Serial.print(hex[uid[i]&15]);}Serial.println();
 }
 static void initRfid(){
- digitalWrite(TFT_CS,HIGH);rfid.PCD_Init();uint8_t version=rfid.PCD_ReadRegister(MFRC522::VersionReg);
+ // Force hardware reset even when the still-powered reader left RST high.
+ digitalWrite(TFT_CS,HIGH);digitalWrite(RFID_CS,HIGH);
+ digitalWrite(RFID_RESET,LOW);pinMode(RFID_RESET,OUTPUT);delay(5);
+ digitalWrite(RFID_RESET,HIGH);delay(50);
+ rfid.PCD_Init();uint8_t version=rfid.PCD_ReadRegister(MFRC522::VersionReg);
+ lastRfidInitMs=millis();
  rfidReady=version!=0&&version!=255;Serial.print("RC522 version=");Serial.println(version);
  if(!rfidReady){applyEvent(player.lost(millis()));uiDirty=true;}
 }
 static void pollRfid(uint32_t now){
- if(!rfidReady||uint32_t(now-lastRfidMs)<100)return;lastRfidMs=now;
+ if(!rfidReady){if(uint32_t(now-lastRfidInitMs)>=1000)initRfid();return;}
+ if(uint32_t(now-lastRfidMs)<100)return;lastRfidMs=now;
  digitalWrite(TFT_CS,HIGH);
  uint8_t atqa[2],size=2;auto status=rfid.PICC_WakeupA(atqa,&size);
  ++rfidAttempts;lastWakeStatus=uint8_t(status);lastSelectOk=false;
@@ -357,23 +378,43 @@ static void pollRfid(uint32_t now){
   printUid(rfid.uid.uidByte,rfid.uid.size);lastUidLength=rfid.uid.size;memcpy(lastUid,rfid.uid.uidByte,lastUidLength);
   Serial.println(player.find(lastUid,lastUidLength)<0?"Unregistered UID: no playback":"Registered UID");uiDirty=true;
  }
- applyEvent(player.scan(rfid.uid.uidByte,rfid.uid.size,now));
+ applyEvent(player.scan(rfid.uid.uidByte,rfid.uid.size,millis()));
+ rfidWatch.seen(motorStepSnapshot());
  rfid.PICC_HaltA();rfid.PCD_StopCrypto1();
 }
 static void printRfidDiagnostics(){
  Serial.print("RFID ready=");Serial.print(rfidReady);
  Serial.print(" attempts=");Serial.print(rfidAttempts);Serial.print(" reads=");Serial.print(rfidReads);Serial.print(" wakeStatus=");Serial.print(lastWakeStatus);Serial.print(" selected=");Serial.println(lastSelectOk);
 }
+static void initSharedDisplay(){
+ // Keep the reader off the shared bus while resetting/configuring the TFT.
+ digitalWrite(TFT_CS,HIGH);pinMode(TFT_CS,OUTPUT);
+ digitalWrite(RFID_CS,HIGH);pinMode(RFID_CS,OUTPUT);
+ digitalWrite(RFID_RESET,LOW);pinMode(RFID_RESET,OUTPUT);delay(5);
+ // SPI.end() requires an initialized Nordic driver; begin before uninit.
+ SPI.setPins(46,47,45);SPI.begin();SPI.end();SPI.setPins(46,47,45);SPI.begin();
+ Serial.println("LP boot: TFT init16MHz, reader held reset");
+ tft.begin(TFT_SPI_HZ);tft.setRotation(TFT_ROTATION);renderAt(0);
+}
+static void printTftDiagnostics(){
+ digitalWrite(RFID_CS,HIGH);tft.setSPISpeed(1000000);
+ Serial.print("TFT id bytes=");
+ for(uint8_t i=0;i<4;i++){Serial.print(tft.readcommand8(0xd3,i));Serial.print('/');}
+ Serial.print(" power=");Serial.println(tft.readcommand8(0x0a));
+ tft.setSPISpeed(TFT_SPI_HZ);
+ Serial.println("TFT readback requires connected SDO/MISO;0/255 alone is inconclusive");
+}
 void setup(){
  initMotor();
  Serial.begin(115200);
  // Give a diagnostic USB connection time to attach after DFU/reboot.
  const uint32_t serialWait=millis();while(!Serial&&uint32_t(millis()-serialWait)<8000)delay(10);
+ Serial.println("LP package=0xb4c8736c");
  Serial.println("LP boot: GPIO");
  pinMode(PLAY_BUTTON,INPUT_PULLUP);pinMode(VOLUME_UP_BUTTON,INPUT_PULLUP);pinMode(VOLUME_DOWN_BUTTON,INPUT_PULLUP);
  pinMode(TFT_CS,OUTPUT);digitalWrite(TFT_CS,HIGH);pinMode(RFID_CS,OUTPUT);digitalWrite(RFID_CS,HIGH);
  if(!motorReady)Serial.println("Motor timer unavailable: coils remain off");
- SPI.setPins(46,47,45);Serial.println("LP boot: TFT init");tft.begin(32000000);tft.setRotation(1);
+ initSharedDisplay();
  Serial.println("LP boot: first frame");renderAt(0);
  Serial.println("LP boot: audio init");initAudio();
  Serial.println("LP boot: RFID init");initRfid();
@@ -383,13 +424,19 @@ void setup(){
 void loop(){
  uint32_t now=millis();pollAudio();pumpAudio(now);
  bool toggle=playButton.pressed(now),up=volumeUpButton.pressed(now),down=volumeDownButton.pressed(now);
- pollRfid(now);bool wasPresent=player.present,wasUnknown=player.unknown;applyEvent(player.tick(now));
+ pollRfid(now);now=millis(); // RFID SPI work may advance the clock beyond scan time.
+ bool wasPresent=player.present,wasUnknown=player.unknown;applyEvent(player.tick(now));
  if(wasPresent!=player.present||wasUnknown!=player.unknown)uiDirty=true;
+ if(rfidWatch.tick(player.playing,motorRunning,motorStepSnapshot(),MOTOR_HALF_STEPS_REV,millis())){
+  Serial.println("LP removed: no UID for one commanded revolution plus scan grace");
+  player.clearSelection();rfidWatch.reset();applyEvent(LpEvent::Stop);
+ }
  if(toggle)togglePlayback();if(up!=down)changeVolume(up?1:-1);
  if(!discardPcmInput()&&Serial.available()){
   char command=Serial.read();
   if(command=='L'){runUsbPcm();return;}
   else if(command=='p')togglePlayback();else if(command=='+')changeVolume(1);else if(command=='-')changeVolume(-1);
+  else if(command=='d')printTftDiagnostics();
   else if(command=='i'){initRfid();printRfidDiagnostics();queueAudio(0x48,0);}
   else if(command=='r'){rfidDiagnostics=!rfidDiagnostics;printRfidDiagnostics();}
   else if(command=='m')printMotorDiagnostics();

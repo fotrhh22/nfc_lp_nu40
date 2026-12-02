@@ -10,6 +10,7 @@ try{
  execFileSync('.venv/bin/python',['tests/test_pending_audio.py'],{stdio:'inherit'});
  for(const [name,source,includes] of [
   ['motor','tests/lp-motor.cpp',['tools/lp-player']],
+  ['rfid-watch','tests/lp-rfid-watch.cpp',['tools/lp-player']],
   ['controller','tests/lp-controller.cpp',['tools/lp-player']],
   ['firmware','tests/lp-firmware.cpp',['tests/host-stubs','firmware/lp_player']],
   ['pcm','tests/lp-pcm.cpp',['tools/lp-player']]

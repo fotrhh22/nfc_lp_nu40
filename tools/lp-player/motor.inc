@@ -82,3 +82,14 @@ static void printMotorDiagnostics(){
  Serial.print(" timingFault=");Serial.println(snapshot.fault);
  Serial.println("Commanded speed only; physical RPM/stall is not measured.");
 }
+
+static uint32_t motorStepSnapshot(){
+#ifndef LP_HOST_TEST
+ const bool enabled=NVIC_GetEnableIRQ(TIMER4_IRQn);NVIC_DisableIRQ(TIMER4_IRQn);
+#endif
+ const uint32_t steps=motorMotion.steps;
+#ifndef LP_HOST_TEST
+ if(enabled)NVIC_EnableIRQ(TIMER4_IRQn);
+#endif
+ return steps;
+}
