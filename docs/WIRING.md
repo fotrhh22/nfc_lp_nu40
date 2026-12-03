@@ -1,14 +1,24 @@
-# Wiring — physical buttons and ULN2003 motor
+# Wiring — NU40 NFC LP player
 
 Pin allocation is maintained in `config/hardware.json`; generation validates
 collisions and inserts those constants into the sketch. P0/P1 names below are
 NU40 header labels, not breadboard hole numbers. All signal levels are3.3V.
+
+![Signal wiring](images/wiring-signals.png)
+
+![Power paths](images/wiring-power.png)
+
+The detailed wiring DOCX specifies TFT VCC -> NU40 VBUS and TFT LED/BL ->
+NU403.3V. These are separate pins and separate rails. The diagrams represent
+logical connections, not physical header order or breadboard hole coordinates.
 
 | Module | Pin | NU40 |
 |---|---|---|
 | TFT | CS | P1.12 |
 | TFT | DC | P0.03 |
 | TFT | RST | P0.04 |
+| TFT | VCC | VBUS5V |
+| TFT | LED / BL | 3.3V |
 | Shared SPI | MOSI | P1.13 |
 | Shared SPI | MISO | P1.14 |
 | Shared SPI | SCK | P1.15 |
@@ -51,8 +61,9 @@ connecting ULN2003 power+/GND. Do not parallel MT3608 and USB5V positive outputs
 Route motor power/return directly between MT3608 and ULN2003; share NU40 and
 ULN2003 signal-reference GND without bypassing battery protection.
 
-TFT VCC/backlight voltage, A1665 low-current output behavior and actual C-to-C
-plug/bend clearance, battery protection, and jumper current capacity require
+TFT VCC/LED connections above follow the existing detailed wiring manual; check
+module ratings if using a different TFT. A1665 low-current output behavior and
+actual C-to-C plug/bend clearance, battery protection, and jumper current capacity require
 physical verification. No new charging/protection circuitry is specified.
 
 Latest placement and wiring: projects/lp-player/design/current/배치도.png and
@@ -75,3 +86,7 @@ Manufacturer protocol: https://www.dfrobot.com.cn/images/upload/File/20181105112
 
 Optional USB PCM test mode remains separate. P0.05/P0.07/P0.28 are I2S pins, not
 motor pins. It disables motor rotation and normal controls while streaming.
+
+README diagram generation: `.venv/bin/python tools/render-lp-docs.py`. Signal pins
+are read directly from `config/hardware.json`; power labels follow the detailed
+wiring manual. No firmware generation or hardware I/O is performed.
