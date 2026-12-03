@@ -84,9 +84,6 @@ track cannot be uniquely identified by this protocol. Duration-based stopping is
 retained as a fallback and uses catalog durations, including any placeholder values.
 Manufacturer protocol: https://www.dfrobot.com.cn/images/upload/File/201811051127329r3tdn.pdf
 
-Optional USB PCM test mode remains separate. P0.05/P0.07/P0.28 are I2S pins, not
-motor pins. It disables motor rotation and normal controls while streaming.
-
 README diagram generation: `.venv/bin/python tools/render-lp-docs.py`. Signal pins
 are read directly from `config/hardware.json`; power labels follow the detailed
 wiring manual. No firmware generation or hardware I/O is performed.

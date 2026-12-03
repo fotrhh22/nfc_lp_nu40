@@ -9,8 +9,7 @@ Dedicated TIMER4 runs at1MHz with absolute half-step deadlines independently
 of loop/TFT transfers. Commands ramp1.8→7.3RPM at2RPM/s. Timer lateness of one
 whole current step interval faults/stops coils; no catch-up bursts or physical
 stall detection. The serial m command reports commanded speed and timing counters. Play/resume UART dispatch starts the motor; pause, stop,
-selection cancellation and audio failure release all four coils. USB PCM test mode
-remains available with motor disabled and existing I2S pins unchanged.
+selection cancellation and audio failure release all four coils.
 
 Registered UID selects an album without autoplay. A physical play button starts
 playback. Playback permits one commanded revolution plus300ms without RFID; manual pause remains latched. Unknown tags cancel the prior
